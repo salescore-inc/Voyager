@@ -1,0 +1,509 @@
+{
+  "actors" : [
+    {
+      "fields" : [
+        {
+          "fieldID" : 1,
+          "hasDefaultValue" : false,
+          "isOptional" : false,
+          "sourceName" : "session",
+          "type" : "any InferenceSession"
+        }
+      ],
+      "methods" : [
+        {
+          "canonicalSignature" : "begin(_:GenerationRequest)->Void:async:throws(ServiceFailure)",
+          "compilerTargetAliases" : [
+            {
+              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC5beginyyAA17GenerationRequestVYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            }
+          ],
+          "errorType" : "throws(ServiceFailure)",
+          "methodID" : 16097010837571320374,
+          "parameters" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "GenerationRequest"
+            }
+          ],
+          "resultType" : "Void",
+          "sourceName" : "begin"
+        },
+        {
+          "canonicalSignature" : "cancel(_:String,key:String)->Bool:async:throws(ServiceFailure)",
+          "compilerTargetAliases" : [
+            {
+              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC6cancel_3keySbSS_SStYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            }
+          ],
+          "errorType" : "throws(ServiceFailure)",
+          "methodID" : 18428362564365740985,
+          "parameters" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            },
+            {
+              "fieldID" : 2,
+              "label" : "key",
+              "type" : "String"
+            }
+          ],
+          "resultType" : "Bool",
+          "sourceName" : "cancel"
+        },
+        {
+          "canonicalSignature" : "next(_:String)->GenerationEvent:async:throws(ServiceFailure)",
+          "compilerTargetAliases" : [
+            {
+              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC4nextyAA15GenerationEventOSSYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            }
+          ],
+          "errorType" : "throws(ServiceFailure)",
+          "methodID" : 17813161142677351458,
+          "parameters" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            }
+          ],
+          "resultType" : "GenerationEvent",
+          "sourceName" : "next"
+        },
+        {
+          "canonicalSignature" : "status()->ServiceStatus:async:throws(ServiceFailure)",
+          "compilerTargetAliases" : [
+            {
+              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC6statusAA0C6StatusVyYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            }
+          ],
+          "errorType" : "throws(ServiceFailure)",
+          "methodID" : 14792165013436428736,
+          "parameters" : [
+
+          ],
+          "resultType" : "ServiceStatus",
+          "sourceName" : "status"
+        }
+      ],
+      "moduleName" : "VoyagerActors",
+      "reservedFieldIDs" : [
+
+      ],
+      "schemaFingerprint" : {
+        "high" : 11886344157642723319,
+        "low" : 14127353603372556914
+      },
+      "sourcePath" : "Service/VoyagerService.swift",
+      "sourceSymbol" : "VoyagerActors.VoyagerService",
+      "typeID" : {
+        "high" : 10146484884067951705,
+        "low" : 14210545836246557794
+      }
+    }
+  ],
+  "formatVersion" : 3,
+  "moduleName" : "VoyagerActors",
+  "packageIdentity" : "voyager",
+  "reservedActorTypeIDs" : [
+
+  ],
+  "reservedMethodIDs" : [
+
+  ],
+  "reservedValueTypeIDs" : [
+
+  ],
+  "valueTypes" : [
+    {
+      "canonicalType" : "Swift.Bool",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "Bool",
+      "typeID" : {
+        "high" : 16069254110702640002,
+        "low" : 5706500491729596739
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.ChatMessage",
+      "cases" : [
+        {
+          "associatedValues" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            }
+          ],
+          "caseID" : 1,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "system"
+        },
+        {
+          "associatedValues" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            }
+          ],
+          "caseID" : 2,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "user"
+        },
+        {
+          "associatedValues" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            }
+          ],
+          "caseID" : 3,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "assistant"
+        }
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "ChatMessage",
+      "typeID" : {
+        "high" : 9412056588926816635,
+        "low" : 14320638662073618864
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.GenerationEvent",
+      "cases" : [
+        {
+          "associatedValues" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            }
+          ],
+          "caseID" : 1,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "text"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 2,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "completed"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 3,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "lengthLimit"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 4,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "cancelled"
+        }
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "GenerationEvent",
+      "typeID" : {
+        "high" : 13154188845673556468,
+        "low" : 13431197797034340391
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.GenerationRequest",
+      "cases" : [
+
+      ],
+      "fields" : [
+        {
+          "fieldID" : 1,
+          "isOptional" : false,
+          "sourceName" : "id",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 2,
+          "isOptional" : false,
+          "sourceName" : "cancellationKey",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 3,
+          "isOptional" : false,
+          "sourceName" : "model",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 4,
+          "isOptional" : false,
+          "sourceName" : "messages",
+          "type" : "[ChatMessage]"
+        },
+        {
+          "fieldID" : 5,
+          "isOptional" : false,
+          "sourceName" : "maxTokens",
+          "type" : "Int"
+        }
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "GenerationRequest",
+      "typeID" : {
+        "high" : 12933743830115386629,
+        "low" : 8623974162447133002
+      }
+    },
+    {
+      "canonicalType" : "Swift.Int",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "Int",
+      "typeID" : {
+        "high" : 17136416053037652511,
+        "low" : 11586992519881825816
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.ServiceFailure",
+      "cases" : [
+        {
+          "associatedValues" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "String"
+            }
+          ],
+          "caseID" : 1,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "invalidRequest"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 2,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "unavailable"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 3,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "unauthorized"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 4,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "notFound"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 5,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "conflict"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 6,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "overloaded"
+        },
+        {
+          "associatedValues" : [
+
+          ],
+          "caseID" : 7,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "interrupted"
+        }
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "ServiceFailure",
+      "typeID" : {
+        "high" : 9971603736104959917,
+        "low" : 7462605477296752728
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.ServiceStatus",
+      "cases" : [
+
+      ],
+      "fields" : [
+        {
+          "fieldID" : 1,
+          "isOptional" : false,
+          "sourceName" : "generation",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 2,
+          "isOptional" : false,
+          "sourceName" : "readyWorkers",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 3,
+          "isOptional" : false,
+          "sourceName" : "queuedRequests",
+          "type" : "Int"
+        }
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "ServiceStatus",
+      "typeID" : {
+        "high" : 4626730568470216459,
+        "low" : 9970703287909627636
+      }
+    },
+    {
+      "canonicalType" : "Swift.String",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "String",
+      "typeID" : {
+        "high" : 14594293797946687167,
+        "low" : 3568203327642865058
+      }
+    },
+    {
+      "canonicalType" : "Swift.Array<VoyagerActors.ChatMessage>",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "[ChatMessage]",
+      "typeID" : {
+        "high" : 9298980925251603071,
+        "low" : 7794707069246561578
+      }
+    }
+  ]
+}
