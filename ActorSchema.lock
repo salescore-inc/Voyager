@@ -12,10 +12,26 @@
       ],
       "methods" : [
         {
+          "canonicalSignature" : "acquireLease()->ServiceStatus:async:throws(ServiceFailure)",
+          "compilerTargetAliases" : [
+            {
+              "targetIdentifier" : "$s13VoyagerActors7ServiceC12acquireLeaseAA0C6StatusVyYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            }
+          ],
+          "errorType" : "throws(ServiceFailure)",
+          "methodID" : 10177797416337535193,
+          "parameters" : [
+
+          ],
+          "resultType" : "ServiceStatus",
+          "sourceName" : "acquireLease"
+        },
+        {
           "canonicalSignature" : "begin(_:GenerationRequest)->Void:async:throws(ServiceFailure)",
           "compilerTargetAliases" : [
             {
-              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC5beginyyAA17GenerationRequestVYaKFTE",
+              "targetIdentifier" : "$s13VoyagerActors7ServiceC5beginyyAA17GenerationRequestVYaKFTE",
               "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
             }
           ],
@@ -35,7 +51,7 @@
           "canonicalSignature" : "cancel(_:String,key:String)->Bool:async:throws(ServiceFailure)",
           "compilerTargetAliases" : [
             {
-              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC6cancel_3keySbSS_SStYaKFTE",
+              "targetIdentifier" : "$s13VoyagerActors7ServiceC6cancel_3keySbSS_SStYaKFTE",
               "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
             }
           ],
@@ -60,7 +76,7 @@
           "canonicalSignature" : "next(_:String)->GenerationEvent:async:throws(ServiceFailure)",
           "compilerTargetAliases" : [
             {
-              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC4nextyAA15GenerationEventOSSYaKFTE",
+              "targetIdentifier" : "$s13VoyagerActors7ServiceC4nextyAA15GenerationEventOSSYaKFTE",
               "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
             }
           ],
@@ -80,7 +96,7 @@
           "canonicalSignature" : "status()->ServiceStatus:async:throws(ServiceFailure)",
           "compilerTargetAliases" : [
             {
-              "targetIdentifier" : "$s13VoyagerActors0A7ServiceC6statusAA0C6StatusVyYaKFTE",
+              "targetIdentifier" : "$s13VoyagerActors7ServiceC6statusAA0C6StatusVyYaKFTE",
               "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
             }
           ],
@@ -101,8 +117,8 @@
         "high" : 11886344157642723319,
         "low" : 14127353603372556914
       },
-      "sourcePath" : "Service/VoyagerService.swift",
-      "sourceSymbol" : "VoyagerActors.VoyagerService",
+      "sourcePath" : "Service/Service.swift",
+      "sourceSymbol" : "VoyagerActors.Service",
       "typeID" : {
         "high" : 10146484884067951705,
         "low" : 14210545836246557794

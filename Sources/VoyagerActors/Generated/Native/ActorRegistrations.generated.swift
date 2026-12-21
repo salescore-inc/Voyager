@@ -1,9 +1,9 @@
 import ActorSystemCore
 import ActorSystemDistributed
 
-public enum VoyagerActorsActorSystemBootstrap: SwiftActorSystemBootstrap {
+public enum Registration: SwiftActorSystemBootstrap {
     public static let bootstrapIdentifier = "voyager:VoyagerActors"
-    public static let actorTypeDescriptors = VoyagerActorsActorSchemaModule.actorTypeDescriptors
+    public static let actorTypeDescriptors = Schema.actorTypeDescriptors
     public static let dependencies: [any SwiftActorSystemBootstrap.Type] = []
 
     public static func register(in actorSystem: SwiftActorSystem) throws {
@@ -16,25 +16,22 @@ public enum VoyagerActorsActorSystemBootstrap: SwiftActorSystemBootstrap {
         try actorSystem.registerCodec(ServiceStatus.self, typeID: ActorTypeID(high: 4626730568470216459, low: 9970703287909627636), codec: .portable())
         try actorSystem.registerCodec(String.self, typeID: ActorTypeID(high: 14594293797946687167, low: 3568203327642865058), codec: .portable())
         try actorSystem.registerCodec([ChatMessage].self, typeID: ActorTypeID(high: 9298980925251603071, low: 7794707069246561578), codec: .portable())
-        let voyagerServiceAliases = try ActorTargetAliasTable(
+        let serviceAliases = try ActorTargetAliasTable(
             toolchainFingerprint: "swiftc-6ae2c29fa541e3c1b986a4e240444182",
             aliases: [
-                "$s13VoyagerActors0A7ServiceC5beginyyAA17GenerationRequestVYaKFTE": ActorMethodID(16097010837571320374),
-                "$s13VoyagerActors0A7ServiceC6cancel_3keySbSS_SStYaKFTE": ActorMethodID(18428362564365740985),
-                "$s13VoyagerActors0A7ServiceC4nextyAA15GenerationEventOSSYaKFTE": ActorMethodID(17813161142677351458),
-                "$s13VoyagerActors0A7ServiceC6statusAA0C6StatusVyYaKFTE": ActorMethodID(14792165013436428736),
+                "$s13VoyagerActors7ServiceC12acquireLeaseAA0C6StatusVyYaKFTE": ActorMethodID(10177797416337535193),
+                "$s13VoyagerActors7ServiceC5beginyyAA17GenerationRequestVYaKFTE": ActorMethodID(16097010837571320374),
+                "$s13VoyagerActors7ServiceC6cancel_3keySbSS_SStYaKFTE": ActorMethodID(18428362564365740985),
+                "$s13VoyagerActors7ServiceC4nextyAA15GenerationEventOSSYaKFTE": ActorMethodID(17813161142677351458),
+                "$s13VoyagerActors7ServiceC6statusAA0C6StatusVyYaKFTE": ActorMethodID(14792165013436428736),
             ]
         )
         try actorSystem.register(
             DistributedActorTypeRegistration(
-                VoyagerService.self,
-                descriptor: VoyagerServiceActorSchema.descriptor,
-                aliases: voyagerServiceAliases
+                Service.self,
+                descriptor: ServiceActorSchema.descriptor,
+                aliases: serviceAliases
             ).eraseToAnyRegistration()
         )
     }
-}
-
-extension VoyagerService: SwiftActorSystemBootstrapProvider {
-    public nonisolated static var actorSystemBootstrap: any SwiftActorSystemBootstrap.Type { VoyagerActorsActorSystemBootstrap.self }
 }

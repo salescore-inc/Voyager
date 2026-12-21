@@ -1,0 +1,156 @@
+# Voyager の設計検証
+
+2026-12-21 · [要件](SPEC.md) ・ [設計](DESIGN.md)
+
+## 実機で確認した境界
+
+M4 Max、統合メモリ 36 GiB、macOS 27.2.1、Swift 6.4.3。配布物 [muse-inference 0.1.0rc7](https://pypi.org/project/muse-inference/0.1.0rc7/) 内のワーカーを一時的な Swift プログラムから直接起動した。対象は [Glimmer 1.5 30B Metal INT4 text](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch/tree/e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9/metal-int4-text)。同梱の _vendor/glimmer/serve_batching.py と _vendor/llm_server/multiplexed_worker_client.py を基に接続した。標準入出力は内部仕様であり、更新時に互換性を再検証する。
+
+```text
+Preparation    Python / official template → two rendered UTF-8 strings
+Experiment     Swift Process ↔ JSONL pipes ↔ native worker → MLX / Metal
+```
+
+- Python の transformers で公式テンプレートを事前適用した。日付は 2026-12-21、reasoning_effort は low、add_generation_prompt を有効にした。質問は`「確認完了」とだけ返答してください。` と `日本語で、マーケティング戦略について詳しく解説してください。`。Swift が文字列を渡し、ワーカーがトークン化した。
+- 起動条件は backend=mlx、dflash=true、dflash_n_draft=7、max_session_tokens=8192、max_sessions・max_decode_sequences・max_inflight_requests は各 1、prefix_cache_entries=0、bos_id=200000、eos_id=200001。ET_MLX_ENABLE_HELION_CACHE_KERNELS と ET_MLX_ENABLE_HELION_LINEAR_KERNELS は 1。生成は max_new_tokens=200、temperature=0、top_p=1、top_k=0、seed=0、停止文字列は `<|eot|>`。
+- 起動ログに Apple M4 Max、DFlash2 のブロック長 16、最大提案数 7 を確認。投機の採択率は未計測。ワーカーは multiplexed=true、画像・動画は非対応と通知した。起動時に RE2 で正規表現を処理できず PCRE2 に切り替わった。2 入力のトークン数は公式 tokenizer.json による別計算と一致した。全トークン ID の一致までは確認していない。
+
+| 操作 ID | 送信内容 | 観測した結果 |
+|---|---|---|
+| 1 | open | opened=true |
+| 2 | 短い日本語要求 | 入力 161、生成 19。連結した出力に「確認完了」を含む |
+| 3 → 4 | 長文要求の最初の出力で 3 を対象に cancel | 4 の取消応答の後、3 が done=true、finish_reason=stop、cancelled=true で終了。入力 166、生成 4 |
+| 5 → 6 | reset 後に 2 と同じ入力 | 同じプロセスで reset=true、入力 161、生成 19。再度「確認完了」を含む。再利用トークンは 0 |
+| 7 | close、標準入力を閉じて子の終了を待機 | closed=true、existed=true、終了コード 0 |
+
+この試験は V02・V05 の一部。Swift からネイティブワーカーに直接接続できることを確認した。テンプレートの Swift 移植、最終本文だけの抽出、サーバー、キャッシュ再利用、配布版の Python 非依存性は未検証。今回の負荷条件と単発の結果から性能差は判断しない。
+
+<details>
+<summary>実験に使った配布物の SHA-256</summary>
+
+```text
+43fa4068d0709a7c430ebed4ed8ee642a3778fc69f6767c6a038d0581ac37a6c  model.pte
+e085bf4e67f5ab6ad51aa72ca2322575c9e975124f323858c288929db2770a05  muse_glimmer_batching_worker
+0d7017f30b67f25b4ecb8195cb6e5ca4a91c605e79ce5dbb3857713c092716f0  mlx.metallib
+c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d  tokenizer.json
+69a5398d64dd4b539c8dda2cd66a36397950241d6846acd3e24c75ef3586137f  tokenizer_config.json
+ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3  chat_template.jinja
+```
+
+配布時はライセンス、同梱条件、第三者通知、署名・公証、再署名後のバイナリの識別と完全性を別途確認する。
+
+</details>
+
+## 管理主体の起動権と取消の実験
+
+| 検証対象 | 条件と観測 | 設計への反映 |
+|---|---|---|
+| V01 旧経路 | Swift Foundation.Process から既定の起動方法で実ワーカーを起動。親の強制終了後に子が残ったまま別プロセスがロックを取得できた | 暗黙の FD 継承に依存しない |
+| V01 改訂案 | 一時的な C の親が固定ファイルを `flock` し、`POSIX_SPAWN_CLOEXEC_DEFAULT` と `posix_spawn_file_actions_adddup2` で同じ記述子を専用 FD へ渡した。実ワーカーを ready 後に一時停止し、親の強制終了後も生存させた | 下表の全条件で期待どおり。署名済み Swift 製品からの実行は未検証 |
+| V05 未送信 | 名前付きセッションの open 後、送っていない generate の ID を指定して cancel。`cancelled=true` が返り、対象の生成終端は届かず close と再 open が成功した | 未送信は生成の終端を待たずローカルで撤回。公式配布物の `multiplexed_worker_client.py` の送信前分岐も照合 |
+
+改訂案では別の検査プロセスが毎回ロックファイルを開き直して取得を試みた。子は同じ公式バイナリの Muse 1 個体と、FD 継承を観測する軽量プロセス 1 個。二つの 30B モデルを同時ロードした試験ではない。
+
+| 生存中のプロセス | 別の管理主体が起動権を取得できたか |
+|---|---|
+| 親と両方の子 | 取得できず |
+| 親を強制終了、両方の子が生存 | 取得できず |
+| 補助プロセスも終了、Muse だけが生存 | 取得できず |
+| Muse を再開し、入力 EOF で終了した後 | 取得できた |
+
+## TLA+ での検査
+
+TLC 2.19。両モデルは独立した有限状態の安全性検査。各構成で未探索 0 件、違反 0 件。異なるモデルの状態数は合算しない。
+
+| 対象 | モデル化した条件 | 異なる状態数 |
+|---|---|---:|
+| [Lifecycle](Verification/Lifecycle/VoyagerLifecycle.tla) ・ [設定](Verification/Lifecycle/VoyagerLifecycle.cfg) | V04・V05。2 要求、1 生成枠。未送信、送信中、送信済み、取消応答、生成終端、枠返却、停止、子の回収 | 156 |
+| [Pool](Verification/Pool/VoyagerPool.tla) ・ [設定](Verification/Pool/VoyagerPool.cfg) | V11〜V13。2 候補、2 世代、2 要求、各個体 1 生成枠。予約、準備、縮退、圧迫、隔離、回収、異なる世代のイベント。予算 2 単位 | 2,144 |
+| 同じ Pool で Budget を 1 に変更 | 2 候補が最後の 1 単位を奪い合う | 726 |
+
+**検査が不具合を検出するか**を、隔離したコピーに意図的な変更を加えて確認した。
+
+| 注入した誤り | 検出結果 |
+|---|---|
+| 取消応答だけで生成の追跡情報と実行枠を同時に消す | `NoEarlyRelease` が検出。予約 → 書き込み開始 → 取消 → 送信完了 → 取消応答 → 不正な返却 |
+| 取消済み生成を後から成功扱いにする | `Safe` が検出 |
+| 旧世代の終了通知で現在の個体を解放する | `NoStaleEvent` が検出 |
+| 予算と同数を予約済みでももう一つ予約可能にする | 予算 1 で連続する二つの予約を `Safe` が検出 |
+
+Lifecycle の `Reserved` は session open 待ちを含む。`Written` は送信完了後の取消発行までをまとめ、`SessionClosed` は未送信の予約返却や健全なセッションの利用権返却を含む。Pool の `Settle` は Lifecycle が返却を許した後の通知、`Reap` は実際の終了確認、予約 1 単位は均一な最大費用を抽象化したもの。実装ではこの対応を統合テストで照合する。
+
+**未検査**　両モデルの合成、バイト単位の部分書き込み、同一個体内の複数生成、実メモリの可変費用、スケジューラの公平性、進行性、再起動後の管理世代、署名済み製品での FD 継承。モデル検査だけでこれらを合格にしない。
+
+Voyager 直下での再検査手順。`TLA2TOOLS_JAR` は絶対パスを指定する。
+
+```sh
+(
+  set -eu
+  : "${TLA2TOOLS_JAR:?Set the absolute path to tla2tools.jar}"
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cp -R Verification/Lifecycle Verification/Pool "$work/"
+  cd "$work"
+  for model in Lifecycle Pool; do
+    (cd "$model" && timeout 60 java -cp "$TLA2TOOLS_JAR" tlc2.TLC -workers 2 "Voyager$model")
+  done
+  cd Pool
+  sed 's/Budget = 2/Budget = 1/' VoyagerPool.cfg > Single.cfg
+  timeout 60 java -cp "$TLA2TOOLS_JAR" tlc2.TLC -workers 2 -config Single.cfg VoyagerPool
+)
+```
+
+<a id="performance"></a>
+## 性能の採用判定（V09）
+
+比較は未実施。Mac Studio の有効な Worker 数も未確定。次の順序で決める。
+
+| 判断 | 対照と候補 | 主指標 |
+|---|---|---|
+| Swift サーバーを採用できるか | 公式 Python サーバーと Voyager。同一の公式ワーカー 1、生成枠 1 | 最初の可視本文までの p95、完了までの p95、同時ピーク物理メモリ |
+| 同時生成を増やすか | 1 個体 1 枠、1 個体複数枠、同じ総枠数の複数個体 | 同じ到着列での単位時間あたり正常完了数と対話の p95 |
+| KV を保持するか | 無効、会話単位、共通入力あり。権限を変えた対照も含める | 実際の再利用数、入力処理時間、初回表示、保持費用 |
+| ORION へ移行できるか | 現行 oMLX の Debug 版と同一利用操作で比較。重み形式・経路の差を記録 | 起動から初回表示、ツール完了、再開、物理メモリ、機能同等性 |
+
+1. **事前測定**　機種、メモリ、OS、バイナリ、量子化、入出力、DFlash 設定、監査設定、負荷を固定する。独立した対照の反復で測定のばらつきと資源の余力を求める。対象ごとに試行数、許容悪化幅、必要な改善幅、メモリ上限、無進捗・回収期限を記録してから比較を開始する。基準未定は判定保留とする。
+2. **本測定**　同じ到着列で対照と候補を交互に単独実行する。新規プロセス、準備完了直後、同じ会話の続き、履歴編集、長文調査中の対話、飽和と取消を分ける。待機、入力処理、生成速度、可視本文の初回時刻、完了、枠解放、失敗率、物理メモリの時系列を取得し、中央値、p95、試行数を報告する。正しさの試験は分離する。
+3. **合格規則**　機能、隔離、回収、資源上限を全て満たし、各遅延とメモリが事前の許容範囲内なら単体を採用可能とする。増設にはさらに処理量の改善が事前の最小改善幅を超えることを求める。KV は対象入力で実再利用が正、初回表示の改善が基準以上、権限違いで専用 KV の再利用ゼロが条件。同等なら少ない個体・小さい費用を優先する。
+
+## 実装後に必要な統合検証
+
+1. **V01–V03**　署名済みの子プロセスで排他ロックの継承、親の強制終了、モデル欠損、認可、準備用生成、公式テンプレートとの一致を検査する。実行中に外部 Python を呼び出さないことをプロセスと依存ライブラリから確認する。
+2. **V04–V06**　[SwiftNIO 2.106.1](https://github.com/apple/swift-nio/releases/tag/2.106.1) の [NIOAsyncChannel](https://github.com/apple/swift-nio/blob/2.106.1/Sources/NIOCore/AsyncChannel/AsyncChannel.swift) を接続境界の候補とする。実ソケットで断片化、低速受信、切断、並行制御、ワーカー異常終了、旧応答を検査し、上の反例を回帰試験にする。
+3. **V07–V08**　会話の交互送信、権限変更、履歴編集、取消後の再開をキャッシュ無効時と対照する。業務ツールの呼び出し、承認、結果の取り込み、破損と重複を検査する。公式版の _vendor/llm_server/serving_chat.py が制限する response_format と tool_choice は個別に適合性を評価する。
+4. **V10**　現行の [ORION の契約](../ORION/SPEC.md) と [oMLX の起動経路](../ORION/Sources/ORIONKit/Inference/Runtime/OMLXRuntime.swift) を基準に移行可否を判定する。実 GPU 経路の試験は xcodebuild test で対象を指定し、CLI・Debug アプリ・配布版それぞれの結果を分ける。
+5. **V11–V13**　2 個体の一方だけを遅延・切断し、世代交替の前後で同じ操作 ID を返す。予約費用の異なる構成、起動中の圧迫、縮退と取消の競合、最後の子の終了前後を検査する。機種ごとに単体、同一個体内の並行生成、複数個体の順で計測し、合格した構成だけを許可する。
+
+## V14 · Swift Distributed Actors の実装検証
+
+macOS 27.2.1、Swift 6.4.3、SwiftNIO 2.106.1、swift-actor-system 0.3.0。SwiftPM の Debug ビルドで [ConnectionTests](Tests/VoyagerLinkTests/Connection/ConnectionTests.swift) を実行。ホストを別の XCTest プロセスに起動して Unix ソケットに接続し、応答に含めたホスト PID がクライアントと異なることを照合した。集約した試験は合格し、同じテストバイナリの別プロセス起動も 5 回連続で成功した。
+
+| 入力・操作 | 実際の結果 |
+|---|---|
+| status → begin → next → next | 30,000 バイトの日本語本文が一致し、正常終端を受信 |
+| next が保留中の別呼び出し | status に応答し、誤った鍵で型付き unauthorized、正しい鍵で取消、保留中の next が cancelled を受信 |
+| 呼び出し中に相手が応答前に切断 | transportClosed で失敗。再接続・再送なし |
+| 32 ビットの最大長、宣言長 40 に対して 1 バイトの本文で切断 | どちらも decodingFailed で拒否し、対応セッションを終了 |
+| 同じ入力でスキーマ再生成 | ActorSchema.lock と Swift 生成物 3 ファイルのハッシュが一致 |
+
+[接続モデル](Verification/Link/VoyagerLink.tla) と [設定](Verification/Link/VoyagerLink.cfg) は通常の Lifecycle 検査と同じ手順でファイル名を VoyagerLink に替えて実行。2 呼び出し・2 接続世代で 50 状態、未探索 0、違反 0。旧世代の応答を許した検証用コピーは Fresh 違反となった。これは接続単位の呼び出しの安全性だけを対象とする。
+
+テスト用の [TestSession](Tests/VoyagerLinkTests/Connection/TestSession.swift) で通信とセッション終了を確認した。実モデルの生成、別 UID からの接続、持続負荷、外部アプリの署名済み起動、ORION との結合は検証範囲外。実機のワーカー直接起動試験はこの通信経路を通っていない。
+
+## V15 · ORION からの管理サービス起動
+
+2026-12-21、macOS、SwiftPM は Swift 6.4.3、署名付き ORION Debug は Apple Swift 6.4.4。V10 の推論移行は対象外。
+
+| 検証対象 | 結果 |
+|---|---|
+| Verification/Managed の TLC | 2 クライアント、管理起動 47 状態・独立起動 59 状態。管理主体の一意性、登録と未登録の区別、最終解除、起動権の再取得可能性を検査。OS のロック、経過時間、通信自体はモデル外 |
+| ConnectionTests、ManagedHostTests | 4 件成功。別プロセスの通信、先行する状態照会、重複登録、未登録ソケットと期限、最後の利用終了、異常パス、ワーカー不在時の生成拒否を確認 |
+| 実行ファイル | 競合起動を拒否。強制終了後に残ったソケットから新世代で復旧。接続前に起動元が消えた場合は初期待機満了で終了。ソケットのシンボリックリンクは温存して拒否 |
+| ORION scripts/test-voyager.py | 設定なしの隔離環境で GUI 2 個が同じ管理世代に接続。最初の GUI の通常終了後も続行。最後の GUI の強制終了で停止。独立起動時は GUI 終了後も同じ世代で応答。スケジュール処理は起動対象外 |
+| 起動競合、切断、無応答 | 起動ロックを 1.5 秒保持して解放した後に接続。独立サービスを強制終了した後、GUI は別の世代に自動接続。応答を返さないソケットでは status がプロセス起動から 10.59 秒で statusExpired を返し、終了コードは 1 |
+| 手動復旧 | 隔離環境でソケットの位置に通常ファイルを置き、接続が拒否されることを確認。検証用ファイルを除去して診断の「再接続」を押すと接続済みに変わり、世代とワーカー数が表示された。連続失敗時の再接続制限と終了時のキャンセルは接続先を差し替えて確認 |
+| Swift API と Actor 登録 | actor-system 0.3.0 で再生成したロックと Swift 3 ファイルが一致。明示的な Registration を使う通信を ConnectionTests で実行し、Voyager の deslop 検査で違反 0 件 |
+| 通常の GUI | 設定の診断に表示された世代と CLI の状態応答、ビルド識別子とアプリのソース指紋が一致。推論 Worker は 0 |

@@ -7,23 +7,32 @@ import NIOPosix
 import VoyagerActors
 
 /// The connection consumes a connected NIO Unix domain socket. No request is retried.
-public enum VoyagerConnection {
+public enum Connection {
+    /// A bidirectional channel carrying framed actor messages.
     public typealias Socket = NIOAsyncChannel<ByteBuffer, ByteBuffer>
 
-    public static func withService<Value: Sendable>(
-        at path: String,
-        perform: @Sendable (VoyagerService) async throws -> Value
-    ) async throws -> Value {
-        let socket = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+    /// Connects to the Unix socket and returns its asynchronous channel.
+    static func connect(to path: String) async throws -> Socket {
+        try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+            .connectTimeout(.seconds(1))
             .connect(unixDomainSocketPath: path) { channel in
                 channel.eventLoop.makeCompletedFuture { try Socket(wrappingChannelSynchronously: channel) }
             }
+    }
+
+    /// Connects to a local service and returns the result of the scoped operation.
+    public static func withService<Value: Sendable>(
+        at path: String,
+        perform: @Sendable (_ service: Service) async throws -> Value
+    ) async throws -> Value {
+        let socket = try await connect(to: path)
         return try await withService(on: socket, perform: perform)
     }
 
+    /// Consumes the socket and returns the operation result after shutting down the actor system.
     public static func withService<Value: Sendable>(
         on socket: Socket,
-        perform: @Sendable (VoyagerService) async throws -> Value
+        perform: @Sendable (_ service: Service) async throws -> Value
     ) async throws -> Value {
         try await socket.executeThenClose { inbound, outbound in
             try await verifyPeer(socket.channel)
@@ -34,11 +43,14 @@ public enum VoyagerConnection {
                 catch is CancellationError where Task.isCancelled {
                     // The connection scope cancels its private reader after the last call.
                     return
+                } catch {
+                    socket.channel.close(promise: nil)
+                    throw error
                 }
             }
             let result: Result<Value, any Error>
             do {
-                let remote = try VoyagerService.resolve(id: ServiceRoute.address, using: system)
+                let remote = try Service.resolve(id: ServiceRoute.address, using: system)
                 result = .success(try await perform(remote))
             } catch {
                 result = .failure(error)
@@ -52,6 +64,7 @@ public enum VoyagerConnection {
         }
     }
 
+    /// Serves one peer and shuts down its session when the transport ends.
     public static func serve(on socket: Socket, session: any InferenceSession) async throws {
         try await socket.executeThenClose { inbound, outbound in
             let transport: ActorSocket
@@ -63,7 +76,7 @@ public enum VoyagerConnection {
                 await session.shutdown()
                 throw error
             }
-            let local = VoyagerService(actorSystem: system, session: session)
+            let local = Service(actorSystem: system, session: session)
             defer { withExtendedLifetime(local) {} }
             let result: Result<Void, any Error>
             do {
@@ -79,9 +92,10 @@ public enum VoyagerConnection {
         }
     }
 
+    /// Creates a transport and actor system with explicit service registration.
     private static func makeSystem(
         _ writer: NIOAsyncChannelOutboundWriter<ByteBuffer>
-    ) throws -> (ActorSocket, SwiftActorSystem) {
+    ) throws -> (transport: ActorSocket, system: SwiftActorSystem) {
         let route = ServiceRoute()
         let configuration = ActorSystemConfiguration(
             sessionIdentitySource: route,
@@ -92,7 +106,7 @@ public enum VoyagerConnection {
         )
         let transport = ActorSocket(writer, configuration: configuration)
         let system = try SwiftActorSystem(
-            bootstrap: VoyagerActorsActorSystemBootstrap.self,
+            bootstrap: Registration.self,
             actorIdentitySource: route,
             router: route,
             transports: [ActorSocket.transport: transport],
@@ -101,6 +115,7 @@ public enum VoyagerConnection {
         return (transport, system)
     }
 
+    /// Rejects peers outside the effective user’s local socket boundary.
     private static func verifyPeer(_ channel: any Channel) async throws {
         guard case .unixDomainSocket = channel.localAddress ?? channel.remoteAddress,
               let provider = channel as? any SocketOptionProvider else {

@@ -1,0 +1,47 @@
+# Voyager（ボイジャー）の要求仕様
+
+設計案 0.3 · 2026-12-21 · Apple Silicon / macOS　[設計](DESIGN.md) ・ [検証記録](VERIFICATION.md)
+
+## 目的
+
+同じ Mac の複数のクライアントへローカル推論を提供する。ユーザーごとに一つの管理主体が、実測に基づいて 0〜N 個の Worker を制御する。対話の待ち時間、全体の処理量、メモリ余力を両立し、端末ごとの固定台数を利用者に選ばせない。アプリが会話履歴と業務権限を持ち、Voyager は計算を引き受ける。
+
+- **Worker** は一つのバックエンド実行個体。初期実装は Meta のネイティブ子プロセス一つに対応し、一つのモデル構成を保持する。
+- **生成枠** は Worker 内で同時に受理できる生成数。Worker 数、生成枠数、保持できるセッション数を別々に管理する。
+- **N** は検証済み構成と現在の資源の両方が許す上限。上限まで常に起動する義務はない。0 は起動前、資源不足、障害、縮退時にも管理機能を利用できることを意味する。
+
+## 対象と段階
+
+Swift クライアントの標準接続は Swift Distributed Actors とする。通信ライブラリを先に実装し、実際の推論サービスと ORION の接続は以下の段階で進める。
+
+1. 単体の `voyager serve`、`status`、`chat` と内部クライアント。取得済みの Muse Glimmer 1.5 30B Metal INT4 text、DFlash-2、テキスト生成、逐次出力、取消、明示停止を対象にする。Swift 6.4、SwiftNIO 2.106.1 を検証基準とする。初期実機は M4 Max 36 GiB。管理機構は初版から可変台数に対応し、実機で適合した構成だけを選択する。
+2. 同一 Worker での複数生成と複数 Worker を比較し、合格した構成を追加する。会話 KV、共通入力の先読み、ツール、モデル取得、公開 SDK は各試験を通した単位で有効にする。単一モデルの複製と異なるモデルの同時常駐は別の検証対象とする。
+3. ORION の管理接続は V15、推論の移行は V10 に従う。別 Mac への委譲は将来の拡張で、初版はネットワーク待受・自動転送を行わない。音声合成、埋め込み生成、複数 GPU へのモデル分割は対象外。
+
+## 受け入れ条件
+
+| ID | 保証 | 不合格を判定できる試験 |
+|---|---|---|
+| V01 | 同じユーザーの管理主体は高々一つ。起動予約を持つ Worker だけが存在し、同じ枠の新旧世代は重ならない | 二重起動、異なる起動ディレクトリ、親の強制終了、最後の子の終了前後で起動権を照合する。意図した複数起動は許す |
+| V02 | 署名と完全性を照合したモデルとバックエンドで、取得後は Python 環境とネット接続を必要としない | クリーンな Mac でオフライン生成。ファイル欠損、破損、機能不一致で当該 Worker を利用可能にしない |
+| V03 | 接続元、モデル、機能、入力と出力の予算を検査する | 不正入力、未対応パラメータ、文脈超過、権限違いが生成に届かない。無断で別モデルを使わない |
+| V04 | 各要求の確定結果は高々一つ。確定と配送を区別する | 一括・逐次の本文一致、切断、長さ上限、不正フレームと子の停止を検査。未完了の出力で成功やツール実行を発生させない |
+| V05 | 取消確定後は成功に戻らない。未送信の生成はローカルで撤回し、送信開始後は回収条件を満たすまで枠を返さない | 受付前後、予約、セッション準備、書き込み中、生成中、最終出力で競合させる。取消応答と生成終端を逆順・欠落・重複にし、次の要求への影響を調べる |
+| V06 | 遅い受信者や長文生成でも制御が進む。各待機領域は有界で、実行可能な背景要求に順番が回る | 生成接続の飽和、読み止め、連続する対話、空きのない特定モデルでも、状態取得・取消と他の実行可能な要求が進む。停止処理も有界 |
+| V07 | 履歴はクライアントが所有。KV は権限と入力が一致する範囲でだけ再利用する | 会話交替、履歴編集、権限変更、Worker 交替、取消を試し、無効時と内容を比較。再利用時は実際のトークン数を確認 |
+| V08 | ツール承認、実行、業務更新はクライアントの責務 | 未登録、引数不正、重複、取消、途中切断で副作用ゼロ。正常時は対応する ID の結果を次の依頼へ渡す |
+| V09 | 性能の採否条件を測定前に定める | [比較手順](VERIFICATION.md#performance) で単体版と拡張構成の合否を個別に判定。品質・隔離・資源上限の違反を速度で相殺しない |
+| V10 | 既存の ORION の機能を保つまで現行の oMLX を維持する | 承認、必須ツール、構造化出力、画像、履歴、圧縮、録音中の操作、取消、共通入力の先読みを Debug 版で通し、署名済み配布版も確認 |
+| V11 | メモリと起動枠は起動前にまとめて予約する。起動途中・縮退中・回収待ちも計上する | 最後の空きを二要求で争う。起動失敗、圧迫、二重終了通知、予算縮小時に過剰予約、二重解放、実行中の強制追い出しがない |
+| V12 | 一要求の実行先は高々一つ。障害は当該 Worker と依頼に閉じる | 2 Worker で同じ内部 ID を使い、一方を停止・再起動。旧応答を注入し、他方の結果・セッション・容量が保たれ、送信済み要求が再送されない |
+| V13 | Worker の増減は管理主体だけが決定し、根拠と実効状態を観測できる | 0 → 1 → 複数 → 1 → 0、準備中の停止、連続故障を試す。縮退対象への新規割当、起動の無限反復、内容や秘密値のログ出力がない |
+| V14 | Swift クライアントは別プロセスの distributed actor を Unix domain socket 上で呼び出す。接続を越えて応答を混ぜず、途中切断を成功にせず、自動再送しない | 別プロセスで状態照会、逐次受信、取消、型付きエラーと切断を検査する。HTTP を経由しない |
+| V15 | ORION の GUI 起動で管理サービスへ接続する。同じ利用者の管理主体は一つ。起動直後は Worker 0 で実際の状態を返し、生成要求は unavailable とする | 同時起動、状態照会の先行、初回登録の期限、最終登録解除、起動権の再取得、切断後の再接続、強制終了、既存の独立サービス、古いソケット、異常なパス、実アプリからの状態照会を検査する |
+
+## V14 / V15 management contract
+
+The module owns the Swift namespace. Use VoyagerActors.Service, VoyagerLink.Connection, Host, Endpoint and ManagedClient. Install generated registration explicitly per connection. Regenerate the schema and test both peers together. Unsupported peers must fail without dispatching generation.
+
+A verified GUI connection acquires one lease via acquireLease. Only a lease keeps managed mode alive. Read-only status and unregistered sockets must neither end startup nor delay final shutdown. Reject duplicate releases and late registrations. Bound both the first lease wait and each unregistered channel to ten seconds. Bound CLI status, including connection and reply, to ten seconds. An independently run service stays available.
+
+Within one ten-second startup budget, recheck ownership after transient lock contention. On loss of an established lease, ORION makes one automatic recovery attempt per outage. Expose manual retry after failure. Stop on cancellation, never replay inference and never count a process without a validated lease reply. Exercise two clients, idle sockets, status before registration, contention, stalled replies, crash recovery and cancellation.

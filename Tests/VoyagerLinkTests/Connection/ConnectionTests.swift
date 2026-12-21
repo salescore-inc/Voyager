@@ -7,7 +7,7 @@ import VoyagerLink
 import XCTest
 
 final class ConnectionTests: XCTestCase {
-    typealias Socket = VoyagerConnection.Socket
+    typealias Socket = Connection.Socket
     static let pathVariable = "VOYAGER_TEST_LISTENER"
 
     func testRemoteService() async throws {
@@ -41,7 +41,7 @@ final class ConnectionTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         for cancelling in [false, true] {
-            try await VoyagerConnection.withService(at: path) { service in
+            try await Connection.withService(at: path) { service in
                 let status = try await service.status()
                 XCTAssertNotEqual(status.generation, String(getpid()))
                 XCTAssertEqual(status.readyWorkers, 1)
@@ -73,7 +73,7 @@ final class ConnectionTests: XCTestCase {
             }
         }
         do {
-            _ = try await VoyagerConnection.withService(at: path) { service in
+            _ = try await Connection.withService(at: path) { service in
                 try await service.status()
             }
             XCTFail("EOF was accepted as a valid response")
@@ -82,7 +82,7 @@ final class ConnectionTests: XCTestCase {
         }
         for header: [UInt8] in [[255, 255, 255, 255], [0, 0, 0, 40, 1]] {
             let socket = try await Self.connect(path)
-            try await VoyagerConnection.withService(on: socket) { service in
+            try await Connection.withService(on: socket) { service in
                 // Complete peer verification before injecting a bad frame and closing the connection.
                 _ = try await service.status()
                 try await socket.channel.writeAndFlush(ByteBuffer(bytes: header))
@@ -114,7 +114,7 @@ final class ConnectionTests: XCTestCase {
             for _ in 0..<2 {
                 guard let socket = try await iterator.next() else { return XCTFail("No connection") }
                 let session = TestSession()
-                try await VoyagerConnection.serve(on: socket, session: session)
+                try await Connection.serve(on: socket, session: session)
                 let stopped = await session.stopped
                 XCTAssertTrue(stopped)
             }
@@ -128,7 +128,7 @@ final class ConnectionTests: XCTestCase {
                 guard let socket = try await iterator.next() else { return XCTFail("No malformed frame fixture") }
                 let session = TestSession()
                 do {
-                    try await VoyagerConnection.serve(on: socket, session: session)
+                    try await Connection.serve(on: socket, session: session)
                     XCTFail("Malformed frame accepted")
                 } catch ActorSystemError.decodingFailed {
                     let stopped = await session.stopped
