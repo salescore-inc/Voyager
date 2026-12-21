@@ -13,9 +13,13 @@ flowchart LR
   M -->|登録| L[ManagedLifetime]
   H[VoyagerLink.Host] -->|受付・切断| L
   G -->|推論| O[oMLX]
+  T[voyager chat] --> A
+  M -->|単体版のみ| B[Pool]
+  B --> D[Muse Driver]
+  D --> N[Metal worker]
 ```
 
-起動・接続は末尾の管理接続契約を参照。以下の Worker、推論処理、HTTP、モデル指定と chat は将来の設計。現在の CLI は serve、serve --managed、status に対応。
+起動・接続は末尾の管理接続契約を参照。単体版の serve --muse と chat は末尾の実装範囲を参照。複数ワーカーの自動配置、HTTP、KV共有は将来の設計。
 
 ## 1. 一つの管理主体と 0〜N 個の Worker
 
@@ -295,3 +299,32 @@ CLI → ManagedClient.status → Connection → Service.status → ServiceStatus
 ManagedLifetime serializes admission, registration, timeout and disconnection. Up to 64 channels share one listener. A channel is pending until its authenticated lease RPC. Its deadline and the host's first-lease deadline follow SPEC V15. Lease acquisition is idempotent per channel. Disconnect removes that channel exactly once. On initial expiry with no lease or loss of the last lease, stop accepting and close pending channels. A standalone listener only expires pending channels. A CLI probe cannot acquire a lease by reading status.
 
 ManagedClient starts at most one child at a time. After a lock conflict it checks for a running socket and available ownership with bounded backoff within the original deadline. Each reconnection creates a fresh actor system and lease. ORION owns recovery policy. The explicit bootstrap registers Service before resolution. The generator omits automatic reverse registration and shortens module-local symbols without rewriting wire identifiers. Update both peers together.
+
+### Standalone text milestone
+
+```text
+CLI → Host (exclusive descriptor) → leased ManagementSession → Runtime session
+                                                    ↓
+                                   Pool → available worker → open → send → drain → close
+```
+
+| Owner | Contract and test |
+|---|---|
+| Host | Acquire exclusive ownership before launch. Pass a duplicate to the child. Keep the managed helper independent of native assets. Check double launch and exit. |
+| Pool | Reserve only an idle worker, without a waiting queue. A per-connection session owns one bounded reply. A disconnected or cancelled caller cannot free a busy worker. Test admission and disconnect. |
+| Generation | Linearize send authorization and cancellation. Allow one waiting read, bound output to 64 KiB and generation to 1024 tokens. Deliver the first terminal once. Test races and read limits. |
+| Muse | Dedicated thread owns pipes, monotonically increasing operation IDs and process exit. Drain diagnostics separately. Retire on protocol loss, missing progress or failed cleanup. Match the pinned template and expose only user text. Test on Metal. |
+
+The pilot uses a fixed local cache revision, a conservative UTF-8 context bound
+and no KV sharing. The native tokenizer reads tokenizer.json directly with
+explicit special IDs. The Swift formatter embeds the text-only template behavior.
+No Python tokenizer configuration is executed. The verified 36 GiB test host is
+the initial target. Profile expansion and provider selection remain separate work.
+
+The initial 36 GiB profile checks 21 GiB for the Metal working set including
+load headroom and leaves 4 GiB beyond wired and compressed memory. These are
+admission thresholds for the pilot, not a peak-memory guarantee. Only one
+instance can start under the exclusive service lock. The native thread checks
+idle pipes within 100 ms, requests within 50 ms, write progress within 5 s,
+cancellation drain within 15 s and ordinary frame progress within 120 s.
+Malformed frames and recovery timeouts retire the instance without replay.

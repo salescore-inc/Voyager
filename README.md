@@ -1,14 +1,14 @@
 # Voyager（ボイジャー）
 
-Apple Silicon の Mac で動くローカル推論サーバー。利用者ごとに一つの管理主体が 0〜N 個の Worker を制御する。Swift Distributed Actors による管理接続、起動・状態照会の CLI、ORION からの自動起動を実装。現在は管理サービスのみで、推論 Worker は未接続。
+Apple Silicon の Mac で動くローカル推論サーバー。利用者ごとに一つの管理主体が 0〜N 個の Worker を制御する。Swift Distributed Actors による管理接続、起動・状態照会の CLI、ORION からの自動起動を実装。単体のSwiftPM版は、明示的に起動したMuseワーカーでテキストを逐次生成できる。
 
 ```mermaid
 flowchart LR
     A["ORION / Swift client"] -->|"Unix domain socket"| B["VoyagerLink · SwiftNIO"]
     B --> S["VoyagerActors.Service · distributed actor"]
-    S -.-> C["Voyager Runtime"]
+    S --> C["Voyager Runtime"]
     C --> D["Worker A"]
-    C --> E["Worker B … N"]
+    C -.-> E["Worker B … N · 未検証"]
     D & E --> F["Metal GPU"]
 ```
 
@@ -23,6 +23,33 @@ flowchart LR
 ## 起動と終了
 
 ORION は同梱の `voyager serve --managed` を必要なときだけ起動し、接続上で利用登録（acquireLease）を行う。最後の登録が解除されると管理サービスも停止する。状態照会や登録前の接続は常駐に影響しない。初回登録、未登録の接続、CLI の状態照会は各10秒を上限とする。独立して起動するには `swift run voyager serve` を使う。別のターミナルで `swift run voyager status` を実行すると管理世代と推論ワーカー数を確認できる。管理ソケットは `~/.voyager/service.sock`。ORION 側で推論を移行するまでは、管理サービスへの接続でモデルを読み込まない。
+
+## 単体版でMuseを試す
+
+Apple Silicon、macOS 26以降。ORIONを終了し、同じユーザーの管理サービスが終了してから起動する。
+[Assets.swift](Sources/VoyagerMuse/Native/Assets.swift) に固定したモデルとトークナイザーが
+Hugging Faceのローカルキャッシュに必要。準備スクリプトは検証済みのmacOS用wheelから
+実行ファイル、Metalライブラリ、ライセンス、第三者通知だけを取り出す。
+
+```sh
+bash Scripts/prepare-muse.sh
+swift build --product voyager
+.build/debug/voyager serve --muse "$PWD/.build/muse-0.1.0rc7"
+```
+
+別のターミナルで同じディレクトリから状態を確認する。起動前の検査と試験生成が成功すると
+`readyWorkers=1` になる。0のままの場合は起動側の標準エラーを確認する。
+
+```sh
+.build/debug/voyager status
+printf '%s' '日本の首都を一語で教えてください。' | .build/debug/voyager chat
+```
+
+入力は標準入力からEOFまで。APIのモデルIDは `muse-glimmer-1.5-30b`。
+Ctrl-Cでクライアントを閉じると当該依頼を取り消す。サーバーを終了するには起動側でCtrl-Cを押す。
+1プロセス1生成枠で、使用中の追加要求には `overloaded` を返す。
+上限は入力のUTF-8バイト数を使って安全側で判定し、出力は最大1,024トークン。
+ツール、画像、KVの共有は未対応。ORION本体は引き続きoMLXで推論する。
 
 ## Swift からの利用
 
@@ -44,7 +71,7 @@ func readStatus(at path: String) async throws -> ServiceStatus {
 ### 確認とスキーマ更新
 
 ```sh
-timeout 180 swift test --filter 'ConnectionTests|ManagedHostTests'
+timeout 180 swift test --filter 'ConnectionTests|ManagedHostTests|PoolTests|TextTests|AdmissionTests'
 ```
 
 初回は依存解決を先に行う。通常のビルドは同梱の生成コードを使用する。公開型の変更時は [swift-actor-system 0.3.0](https://github.com/1amageek/swift-actor-system/tree/0.3.0) の `actor-system` と `ActorSystemDistributed` を同じ Swift 6.4 ツールチェーンでビルドし、その両方を含むディレクトリを `ACTOR_SYSTEM_BIN` に指定して [生成スクリプト](Scripts/generate-actors.sh) を実行する。`ActorSchema.lock` と生成された Swift ソースを一緒に確認する。

@@ -45,3 +45,17 @@ The module owns the Swift namespace. Use VoyagerActors.Service, VoyagerLink.Conn
 A verified GUI connection acquires one lease via acquireLease. Only a lease keeps managed mode alive. Read-only status and unregistered sockets must neither end startup nor delay final shutdown. Reject duplicate releases and late registrations. Bound both the first lease wait and each unregistered channel to ten seconds. Bound CLI status, including connection and reply, to ten seconds. An independently run service stays available.
 
 Within one ten-second startup budget, recheck ownership after transient lock contention. On loss of an established lease, ORION makes one automatic recovery attempt per outage. Expose manual retry after failure. Stop on cancellation, never replay inference and never count a process without a validated lease reply. Exercise two clients, idle sockets, status before registration, contention, stalled replies, crash recovery and cancellation.
+
+## Standalone text milestone (V01–06, V14)
+
+The SwiftPM CLI opts into the pinned, local text backend with `serve --muse <native-directory>`.
+The GUI helper and plain serve keep their management-only defaults (V10, V15).
+Accept only the verified Glimmer 1.5 30B text profile, a leased connection and one
+outstanding request per connection. Reject excess demand immediately. The initial
+hardware profile admits at most one worker and one generation. Additional workers
+require independent qualification. Report zero until a private generation and close succeed.
+
+Verify the official text template by digest, fragmented recipient boundaries,
+overload, cancellation during open and generation, session isolation, malformed
+output, worker loss, a subsequent clean request and a real offline CLI round trip.
+The standalone process owns the worker until exit. A failed worker stays offline.

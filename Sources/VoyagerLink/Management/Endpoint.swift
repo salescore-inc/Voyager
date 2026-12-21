@@ -73,6 +73,11 @@ public struct Endpoint: Sendable {
 
     /// Runs the listener under the exclusive lock and removes its socket after normal shutdown.
     func withOwnership(operation: () async throws -> Void) async throws {
+        try await withLockedDescriptor { _ in try await operation() }
+    }
+
+    /// Borrows the exclusive descriptor for the duration of the listener and its backend.
+    func withLockedDescriptor(operation: (Int32) async throws -> Void) async throws {
         let descriptor = try openLock()
         defer { close(descriptor) }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
@@ -80,7 +85,7 @@ public struct Endpoint: Sendable {
             throw Self.error()
         }
         if try hasValidSocket(), unlink(socket) != 0 { throw Self.error() }
-        try await operation()
+        try await operation(descriptor)
         if try hasValidSocket(), unlink(socket) != 0 { throw Self.error() }
     }
 

@@ -10,9 +10,16 @@ public enum Host {
         try await serve(at: endpoint, managed: managed, registrationLimit: ManagedClient.startupLimit)
     }
 
+    /// Runs a standalone service whose backend is bound to the listener lifetime.
+    package static func serve(at endpoint: Endpoint, backend: any Backend) async throws {
+        try await serve(at: endpoint, managed: false, registrationLimit: ManagedClient.startupLimit, backend: backend)
+    }
+
     /// Serves clients with a deadline for initial and per-connection registration.
-    static func serve(at endpoint: Endpoint, managed: Bool, registrationLimit: Duration) async throws {
-        try await endpoint.withOwnership {
+    static func serve(
+        at endpoint: Endpoint, managed: Bool, registrationLimit: Duration, backend: (any Backend)? = nil
+    ) async throws {
+        try await endpoint.withLockedDescriptor { lock in
             let generation = UUID().uuidString
             let listener = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
                 .bind(unixDomainSocketPath: endpoint.socket) { channel in
@@ -29,6 +36,8 @@ public enum Host {
                 }
                 defer { startup.cancel() }
                 try await withThrowingDiscardingTaskGroup { group in
+                    if let backend { group.addTask { await backend.run(lock: lock) } }
+                    defer { group.cancelAll() }
                     for try await socket in incoming {
                         guard let id = await lifetime.admit(socket.channel) else {
                             socket.channel.close(promise: nil)
@@ -40,7 +49,10 @@ public enum Host {
                                 await lifetime.expire(id)
                             }
                             defer { expiry.cancel() }
-                            let session = ManagementSession(generation: generation, lifetime: lifetime, id: id)
+                            let session = ManagementSession(
+                                generation: generation, lifetime: lifetime, id: id,
+                                inference: backend?.session(generation: generation)
+                            )
                             do {
                                 try await Connection.serve(on: socket, session: session)
                             } catch {

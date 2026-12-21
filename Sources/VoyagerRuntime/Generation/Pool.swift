@@ -1,0 +1,106 @@
+import Foundation
+import Synchronization
+import VoyagerActors
+
+/// Reserves healthy single-slot workers without queuing behind another connection.
+package final class Pool: Sendable {
+    /// A worker admission remains reserved until its driver reports cleanup.
+    private struct Slot {
+        var active: Generation?
+    }
+    private let slots = Mutex<[UUID: Slot]>([:])
+    private let validate: @Sendable (GenerationRequest) throws(ServiceFailure) -> Void
+
+    /// Installs the input policy for the pool's model.
+    package init(validate: @escaping @Sendable (GenerationRequest) throws(ServiceFailure) -> Void) {
+        self.validate = validate
+    }
+
+    /// Publishes a new instance after a successful probe.
+    package func register() -> UUID {
+        let id = UUID()
+        slots.withLock { $0[id] = Slot() }
+        return id
+    }
+
+    /// Atomically withdraws the failed instance and interrupts its sole owner.
+    package func retire(_ id: UUID) {
+        let pending = slots.withLock { $0.removeValue(forKey: id)?.active }
+        pending?.finish(.failure(.interrupted))
+    }
+
+    /// Returns the assignment owned exclusively by this driver's thread.
+    package func assignment(for id: UUID) -> Generation? {
+        slots.withLock { $0[id]?.active }
+    }
+
+    /// Makes the slot reusable after close, then wakes the terminal reader.
+    package func release(_ id: UUID, generation: Generation, result: GenerationEvent) {
+        let owned = slots.withLock { slots in
+            guard slots[id]?.active === generation else { return false }
+            slots[id]?.active = nil
+            return true
+        }
+        if owned { generation.finish(.success(result)) }
+    }
+
+    /// Creates isolated connection state for the host.
+    package func session(generation: String) -> any InferenceSession {
+        Session(pool: self, generation: generation)
+    }
+
+    /// Holds one request until its terminal has been consumed or the peer leaves.
+    private actor Session: InferenceSession {
+        let pool: Pool
+        let generation: String
+        var current: Generation?
+        var reading = false
+        var closed = false
+
+        init(pool: Pool, generation: String) {
+            self.pool = pool
+            self.generation = generation
+        }
+
+        func status() async throws(ServiceFailure) -> ServiceStatus {
+            ServiceStatus(generation: generation, readyWorkers: pool.slots.withLock { $0.count }, queuedRequests: 0)
+        }
+
+        func begin(_ request: GenerationRequest) async throws(ServiceFailure) {
+            guard !closed else { throw .interrupted }
+            guard current == nil else { throw .conflict }
+            try pool.validate(request)
+            let job = Generation(request)
+            try pool.slots.withLock { slots throws(ServiceFailure) in
+                guard !slots.isEmpty else { throw .unavailable }
+                guard let id = slots.first(where: { $0.value.active == nil })?.key else { throw .overloaded }
+                slots[id]?.active = job
+            }
+            current = job
+        }
+
+        func next(_ id: String) async throws(ServiceFailure) -> GenerationEvent {
+            guard let job = current, job.request.id == id else { throw .notFound }
+            guard !reading else { throw .conflict }
+            reading = true
+            defer { reading = false }
+            let reply = await job.read()
+            guard !closed else { throw .interrupted }
+            if case .success(.text) = reply { return try reply.get() }
+            current = nil
+            return try reply.get()
+        }
+
+        func cancel(_ id: String, key: String) async throws(ServiceFailure) -> Bool {
+            guard let job = current, job.request.id == id else { throw .notFound }
+            guard job.request.cancellationKey == key else { throw .unauthorized }
+            return job.finish(.success(.cancelled))
+        }
+
+        func shutdown() async {
+            closed = true
+            current?.finish(.success(.cancelled))
+            current = nil
+        }
+    }
+}

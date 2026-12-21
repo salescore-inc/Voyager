@@ -14,7 +14,10 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1")
     ],
     targets: [
-        .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink"]),
+        .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink", "VoyagerMuse", "VoyagerActors", "VoyagerRuntime"]),
+        .target(name: "VoyagerRuntime", dependencies: ["VoyagerActors"]),
+        .target(name: "VoyagerMuse", dependencies: ["VoyagerRuntime", "VoyagerActors"]),
+        .testTarget(name: "VoyagerMuseTests", dependencies: ["VoyagerMuse", "VoyagerRuntime", "VoyagerActors", "VoyagerLink"]),
         .target(name: "VoyagerActors", dependencies: [
             .product(name: "ActorSystemCore", package: "swift-actor-system"),
             .product(name: "ActorSystemDistributed", package: "swift-actor-system")

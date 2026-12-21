@@ -154,3 +154,25 @@ macOS 27.2.1、Swift 6.4.3、SwiftNIO 2.106.1、swift-actor-system 0.3.0。Swift
 | 手動復旧 | 隔離環境でソケットの位置に通常ファイルを置き、接続が拒否されることを確認。検証用ファイルを除去して診断の「再接続」を押すと接続済みに変わり、世代とワーカー数が表示された。連続失敗時の再接続制限と終了時のキャンセルは接続先を差し替えて確認 |
 | Swift API と Actor 登録 | actor-system 0.3.0 で再生成したロックと Swift 3 ファイルが一致。明示的な Registration を使う通信を ConnectionTests で実行し、Voyager の deslop 検査で違反 0 件 |
 | 通常の GUI | 設定の診断に表示された世代と CLI の状態応答、ビルド識別子とアプリのソース指紋が一致。推論 Worker は 0 |
+
+## 単体版のテキスト推論
+
+M4 Max 36 GiB、macOS 27、SwiftPM Debug。Pythonのサーバーを介さず
+`voyager chat → Unix socket → Service → Pool → native worker` を実行した。
+
+| 対象 | 観測 |
+|---|---|
+| V01 | 親と子の同一lockを確認。子を一時停止して親を強制終了した後も次の起動は75で終了。子の終了後に再取得できた |
+| V02–03 | 破損バイナリを拒否。Jinjaの単発・複数ターンの出力とSwiftのUTF-8ダイジェストが一致。署名検査、起動フレーム、DFlash2の診断、試験生成とcloseを通してから1台を公開 |
+| V04–06 | 別プロセスから「確認完了」と「東京」を取得。生成中に状態照会が通り、別の生成はoverloaded。切断後の再生成で「再開」。NativeTestsで明示取消後の同じワーカーから「確認完了」を取得 |
+| 容量 | 初回のXcodeビルド直後は容量判定で0台。負荷低下後に判定を変更せずMetalテストが通った |
+| 限界 | 開発機での単体試験。配布物、未使用のMac、持続性能、全トークンの互換性、複数個体の自動増減、ORIONの推論移行は未検証 |
+
+Metal試験では使用中の管理サービスを停止してから、SwiftPM版のディレクトリで次を実行する。
+環境変数を設定しない場合は実機試験をスキップする。
+
+```sh
+TEST_RUNNER_VOYAGER_NATIVE="$PWD/.build/muse-0.1.0rc7" timeout 420 xcodebuild test \
+    -scheme Voyager-Package -destination 'platform=macOS,arch=arm64' \
+    -parallel-testing-enabled NO -only-testing:VoyagerMuseTests/NativeTests
+```
