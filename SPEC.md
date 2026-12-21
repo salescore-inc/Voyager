@@ -31,7 +31,7 @@ Swift クライアントの標準接続は Swift Distributed Actors とする。
 | V07 | 履歴はクライアントが所有。KV は権限と入力が一致する範囲でだけ再利用する | 会話交替、履歴編集、権限変更、Worker 交替、取消を試し、無効時と内容を比較。再利用時は実際のトークン数を確認 |
 | V08 | ツール承認、実行、業務更新はクライアントの責務 | 未登録、引数不正、重複、取消、途中切断で副作用ゼロ。正常時は対応する ID の結果を次の依頼へ渡す |
 | V09 | 性能の採否条件を測定前に定める | [比較手順](VERIFICATION.md#performance) で単体版と拡張構成の合否を個別に判定。品質・隔離・資源上限の違反を速度で相殺しない |
-| V10 | 既存の ORION の機能を保つまで現行の oMLX を維持する | 承認、必須ツール、構造化出力、画像、履歴、圧縮、録音中の操作、取消、共通入力の先読みを Debug 版で通し、署名済み配布版も確認 |
+| V10 | ORION uses the leased Muse backend for chat, images and tools | 承認、必須ツール、構造化出力、画像、履歴、圧縮、録音中の操作、取消、共通入力の先読みを Debug 版で通し、署名済み配布版も確認 |
 | V11 | メモリと起動枠は起動前にまとめて予約する。起動途中・縮退中・回収待ちも計上する | 最後の空きを二要求で争う。起動失敗、圧迫、二重終了通知、予算縮小時に過剰予約、二重解放、実行中の強制追い出しがない |
 | V12 | 一要求の実行先は高々一つ。障害は当該 Worker と依頼に閉じる | 2 Worker で同じ内部 ID を使い、一方を停止・再起動。旧応答を注入し、他方の結果・セッション・容量が保たれ、送信済み要求が再送されない |
 | V13 | Worker の増減は管理主体だけが決定し、根拠と実効状態を観測できる | 0 → 1 → 複数 → 1 → 0、準備中の停止、連続故障を試す。縮退対象への新規割当、起動の無限反復、内容や秘密値のログ出力がない |
@@ -46,11 +46,11 @@ A verified GUI connection acquires one lease via acquireLease. Only a lease keep
 
 Within one ten-second startup budget, recheck ownership after transient lock contention. On loss of an established lease, ORION makes one automatic recovery attempt per outage. Expose manual retry after failure. Stop on cancellation, never replay inference and never count a process without a validated lease reply. Exercise two clients, idle sockets, status before registration, contention, stalled replies, crash recovery and cancellation.
 
-## Standalone text milestone (V01–06, V14)
+## Managed and standalone inference (V01–06, V14)
 
-The SwiftPM CLI opts into the pinned, local text backend with `serve --muse <native-directory>`.
-The GUI helper and plain serve keep their management-only defaults (V10, V15).
-Accept only the verified Glimmer 1.5 30B text profile, a leased connection and one
+The SwiftPM CLI opts into the pinned, local backend with `serve --muse <native-directory>`.
+The GUI helper hosts the same backend. Plain CLI serve remains management-only.
+Accept only the verified Glimmer 1.5 30B text-vision profile, a leased connection and one
 outstanding request per connection. Reject excess demand immediately. The initial
 hardware profile admits at most one worker and one generation. Additional workers
 require independent qualification. Report zero until a private generation and close succeed.
@@ -59,3 +59,13 @@ Verify the official text template by digest, fragmented recipient boundaries,
 overload, cancellation during open and generation, session isolation, malformed
 output, worker loss, a subsequent clean request and a real offline CLI round trip.
 The standalone process owns the worker until exit. A failed worker stays offline.
+
+## Conversation reuse (V07, V10)
+
+ORION sends the entire templated input, scoped by conversation and execution permissions.
+Reuse one active session only for that scope on its originating lease. The native worker
+compares actual prompt tokens, including edits. A new owner, image boundary, cancellation
+or incomplete output fences all private checkpoints before subsequent use. Report actual
+reused tokens. Test continuation, edited input, isolation, cancellation and image changes.
+Accept only declared tool recipients and complete calls. ORION validates arguments and owns
+approval and execution. Never expose private channels or replay calls after disconnection.

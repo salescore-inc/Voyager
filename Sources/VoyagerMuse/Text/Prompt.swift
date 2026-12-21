@@ -7,7 +7,40 @@ package enum Prompt {
 
     /// Applies a conservative one-token-per-UTF-8-byte upper bound before admission.
     package static func validate(_ request: GenerationRequest) throws(ServiceFailure) {
-        _ = try render(request)
+        guard request.conversationID.utf8.count <= 1024 else { throw .invalidRequest("scope") }
+        if request.tokens.isEmpty {
+            guard request.images.isEmpty, request.tools.isEmpty, request.recipient.isEmpty else { throw .invalidRequest("input") }
+            _ = try render(request)
+            return
+        }
+        guard request.model == model, request.messages.isEmpty, !request.conversationID.isEmpty,
+              request.tokens.count <= 8192, request.tokens.allSatisfy({ (0..<201088).contains($0) }),
+              (1...8192).contains(request.maxTokens), request.tools.count <= 256,
+              request.tools.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 128 && !["user", "self", "commentary"].contains($0) }),
+              ["", "user"].contains(request.recipient) || request.tools.contains(request.recipient),
+              request.images.count <= 32, request.images.reduce(0, { $0 + $1.utf8.count }) <= 4 << 20
+        else { throw .invalidRequest("input") }
+        _ = try segments(request)
+    }
+
+    /// Replaces complete placeholder spans with native image segments.
+    static func segments(_ request: GenerationRequest) throws(ServiceFailure) -> [[String: Any]] {
+        var remaining = request.tokens[...]
+        var segments = [[String: Any]]()
+        for image in request.images {
+            guard let start = remaining.firstIndex(of: 200080),
+                  let end = remaining[start...].firstIndex(of: 200081),
+                  end > start + 1, remaining[(start+1)..<end].allSatisfy({ $0 == 200092 }),
+                  let data = Data(base64Encoded: image), data.starts(with: [0xff, 0xd8])
+            else { throw .invalidRequest("image") }
+            if start != remaining.startIndex { segments.append(["ids": Array(remaining[..<start])]) }
+            segments.append(["image": ["encoding": "base64", "mime_type": "image/jpeg", "data": image]])
+            remaining = remaining[(end+1)...]
+        }
+        guard !remaining.contains(200080), !remaining.contains(200092), !remaining.contains(200081)
+        else { throw .invalidRequest("image") }
+        if !remaining.isEmpty { segments.append(["ids": Array(remaining)]) }
+        return segments
     }
 
     /// Renders a system instruction followed by alternating user/assistant turns.

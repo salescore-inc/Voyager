@@ -16,8 +16,9 @@ final class Child {
     init(assets: Assets, lock: Int32) throws {
         let args = [assets.binary.path, "--pte=" + assets.model.path, "--tokenizer=" + assets.tokenizer.path,
                     "--backend=mlx", "--dflash=true", "--dflash_n_draft=7", "--max_sessions=1",
-                    "--max_session_tokens=8192", "--max_inflight_requests=1", "--max_decode_sequences=1",
-                    "--prefix_cache_entries=0", "--bos_id=200000", "--eos_id=200001"]
+                    "--max_session_tokens=16384", "--max_inflight_requests=1", "--max_decode_sequences=1",
+                    "--pos_embed_path=" + assets.positions.path, "--prefix_cache_entries=4",
+                    "--prefix_checkpoint_interval=512", "--bos_id=200000", "--eos_id=200001"]
         let env = ["ET_MLX_ENABLE_HELION_CACHE_KERNELS=1", "ET_MLX_ENABLE_HELION_LINEAR_KERNELS=1"]
         var actions: posix_spawn_file_actions_t?
         var attributes: posix_spawnattr_t?

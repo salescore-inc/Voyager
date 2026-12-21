@@ -31,7 +31,7 @@ public distributed actor Service {
         guard !request.id.isEmpty else { throw .invalidRequest("id") }
         guard !request.cancellationKey.isEmpty else { throw .invalidRequest("cancellationKey") }
         guard !request.model.isEmpty else { throw .invalidRequest("model") }
-        guard !request.messages.isEmpty else { throw .invalidRequest("messages") }
+        guard !request.messages.isEmpty || !request.tokens.isEmpty else { throw .invalidRequest("messages") }
         guard request.maxTokens > 0 else { throw .invalidRequest("maxTokens") }
         try await session.begin(request)
     }

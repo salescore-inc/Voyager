@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "voyager", targets: ["VoyagerCLI"]),
+        .library(name: "VoyagerMuse", targets: ["VoyagerMuse"]),
         .library(name: "VoyagerLink", targets: ["VoyagerLink"]),
         .library(name: "VoyagerActors", targets: ["VoyagerActors"])
     ],
@@ -16,7 +17,7 @@ let package = Package(
     targets: [
         .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink", "VoyagerMuse", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerRuntime", dependencies: ["VoyagerActors"]),
-        .target(name: "VoyagerMuse", dependencies: ["VoyagerRuntime", "VoyagerActors"]),
+        .target(name: "VoyagerMuse", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
         .testTarget(name: "VoyagerMuseTests", dependencies: ["VoyagerMuse", "VoyagerRuntime", "VoyagerActors", "VoyagerLink"]),
         .target(name: "VoyagerActors", dependencies: [
             .product(name: "ActorSystemCore", package: "swift-actor-system"),

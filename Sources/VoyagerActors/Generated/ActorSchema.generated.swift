@@ -2,7 +2,7 @@ import ActorSystemCore
 
 enum ServiceActorSchema {
     static let typeID = ActorTypeID(high: 10146484884067951705, low: 14210545836246557794)
-    static let fingerprint = ActorSchemaFingerprint(high: 11886344157642723319, low: 14127353603372556914)
+    static let fingerprint = ActorSchemaFingerprint(high: 10806339124586988050, low: 11608059462979678325)
     static let acquireLease_10177797416337535193MethodID = ActorMethodID(10177797416337535193)
     static let begin_16097010837571320374MethodID = ActorMethodID(16097010837571320374)
     static let cancel_18428362564365740985MethodID = ActorMethodID(18428362564365740985)

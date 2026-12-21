@@ -21,7 +21,7 @@ enum Chat {
             while true {
                 switch try await service.next(request.id) {
                 case .text(let text): try FileHandle.standardOutput.write(contentsOf: Data(text.utf8))
-                case .completed:
+                case .completed, .result:
                     try FileHandle.standardOutput.write(contentsOf: Data([10]))
                     return
                 case .lengthLimit: throw ChatFailure.lengthLimit

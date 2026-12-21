@@ -114,8 +114,8 @@
 
       ],
       "schemaFingerprint" : {
-        "high" : 11886344157642723319,
-        "low" : 14127353603372556914
+        "high" : 10806339124586988050,
+        "low" : 11608059462979678325
       },
       "sourcePath" : "Service/Service.swift",
       "sourceSymbol" : "VoyagerActors.Service",
@@ -238,6 +238,20 @@
         },
         {
           "associatedValues" : [
+            {
+              "fieldID" : 1,
+              "label" : "_",
+              "type" : "GenerationResult"
+            }
+          ],
+          "caseID" : 5,
+          "reservedAssociatedValueFieldIDs" : [
+
+          ],
+          "sourceName" : "result"
+        },
+        {
+          "associatedValues" : [
 
           ],
           "caseID" : 2,
@@ -317,6 +331,36 @@
           "isOptional" : false,
           "sourceName" : "maxTokens",
           "type" : "Int"
+        },
+        {
+          "fieldID" : 6,
+          "isOptional" : false,
+          "sourceName" : "conversationID",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 7,
+          "isOptional" : false,
+          "sourceName" : "tokens",
+          "type" : "[Int]"
+        },
+        {
+          "fieldID" : 8,
+          "isOptional" : false,
+          "sourceName" : "images",
+          "type" : "[String]"
+        },
+        {
+          "fieldID" : 9,
+          "isOptional" : false,
+          "sourceName" : "tools",
+          "type" : "[String]"
+        },
+        {
+          "fieldID" : 10,
+          "isOptional" : false,
+          "sourceName" : "recipient",
+          "type" : "String"
         }
       ],
       "reservedCaseIDs" : [
@@ -329,6 +373,67 @@
       "typeID" : {
         "high" : 12933743830115386629,
         "low" : 8623974162447133002
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.GenerationResult",
+      "cases" : [
+
+      ],
+      "fields" : [
+        {
+          "fieldID" : 1,
+          "isOptional" : false,
+          "sourceName" : "call",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 2,
+          "isOptional" : false,
+          "sourceName" : "prompt",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 3,
+          "isOptional" : false,
+          "sourceName" : "cached",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 4,
+          "isOptional" : false,
+          "sourceName" : "generated",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 5,
+          "isOptional" : false,
+          "sourceName" : "prefillMilliseconds",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 6,
+          "isOptional" : false,
+          "sourceName" : "decodeMilliseconds",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 7,
+          "isOptional" : false,
+          "sourceName" : "truncated",
+          "type" : "Bool"
+        }
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "GenerationResult",
+      "typeID" : {
+        "high" : 18277589795349774949,
+        "low" : 18428668611034355868
       }
     },
     {
@@ -519,6 +624,46 @@
       "typeID" : {
         "high" : 9298980925251603071,
         "low" : 7794707069246561578
+      }
+    },
+    {
+      "canonicalType" : "Swift.Array<Swift.Int>",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "[Int]",
+      "typeID" : {
+        "high" : 4600700369463515987,
+        "low" : 8781246992969537266
+      }
+    },
+    {
+      "canonicalType" : "Swift.Array<Swift.String>",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "[String]",
+      "typeID" : {
+        "high" : 3813507304012471155,
+        "low" : 6642447041939455604
       }
     }
   ]

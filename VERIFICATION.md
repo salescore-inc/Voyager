@@ -110,7 +110,7 @@ Voyager 直下での再検査手順。`TLA2TOOLS_JAR` は絶対パスを指定�
 | Swift サーバーを採用できるか | 公式 Python サーバーと Voyager。同一の公式ワーカー 1、生成枠 1 | 最初の可視本文までの p95、完了までの p95、同時ピーク物理メモリ |
 | 同時生成を増やすか | 1 個体 1 枠、1 個体複数枠、同じ総枠数の複数個体 | 同じ到着列での単位時間あたり正常完了数と対話の p95 |
 | KV を保持するか | 無効、会話単位、共通入力あり。権限を変えた対照も含める | 実際の再利用数、入力処理時間、初回表示、保持費用 |
-| ORION へ移行できるか | 現行 oMLX の Debug 版と同一利用操作で比較。重み形式・経路の差を記録 | 起動から初回表示、ツール完了、再開、物理メモリ、機能同等性 |
+| ORION integration | Exercise the leased native backend with real input | Startup, tools, images, cancellation, measured cache hits |
 
 1. **事前測定**　機種、メモリ、OS、バイナリ、量子化、入出力、DFlash 設定、監査設定、負荷を固定する。独立した対照の反復で測定のばらつきと資源の余力を求める。対象ごとに試行数、許容悪化幅、必要な改善幅、メモリ上限、無進捗・回収期限を記録してから比較を開始する。基準未定は判定保留とする。
 2. **本測定**　同じ到着列で対照と候補を交互に単独実行する。新規プロセス、準備完了直後、同じ会話の続き、履歴編集、長文調査中の対話、飽和と取消を分ける。待機、入力処理、生成速度、可視本文の初回時刻、完了、枠解放、失敗率、物理メモリの時系列を取得し、中央値、p95、試行数を報告する。正しさの試験は分離する。
@@ -121,7 +121,7 @@ Voyager 直下での再検査手順。`TLA2TOOLS_JAR` は絶対パスを指定�
 1. **V01–V03**　署名済みの子プロセスで排他ロックの継承、親の強制終了、モデル欠損、認可、準備用生成、公式テンプレートとの一致を検査する。実行中に外部 Python を呼び出さないことをプロセスと依存ライブラリから確認する。
 2. **V04–V06**　[SwiftNIO 2.106.1](https://github.com/apple/swift-nio/releases/tag/2.106.1) の [NIOAsyncChannel](https://github.com/apple/swift-nio/blob/2.106.1/Sources/NIOCore/AsyncChannel/AsyncChannel.swift) を接続境界の候補とする。実ソケットで断片化、低速受信、切断、並行制御、ワーカー異常終了、旧応答を検査し、上の反例を回帰試験にする。
 3. **V07–V08**　会話の交互送信、権限変更、履歴編集、取消後の再開をキャッシュ無効時と対照する。業務ツールの呼び出し、承認、結果の取り込み、破損と重複を検査する。公式版の _vendor/llm_server/serving_chat.py が制限する response_format と tool_choice は個別に適合性を評価する。
-4. **V10**　現行の [ORION の契約](../ORION/SPEC.md) と [oMLX の起動経路](../ORION/Sources/ORIONKit/Inference/Runtime/OMLXRuntime.swift) を基準に移行可否を判定する。実 GPU 経路の試験は xcodebuild test で対象を指定し、CLI・Debug アプリ・配布版それぞれの結果を分ける。
+4. **V10** Test the same native adapter in the signed app and the CLI. Confirm lease ownership, tool authorization and image handling.
 5. **V11–V13**　2 個体の一方だけを遅延・切断し、世代交替の前後で同じ操作 ID を返す。予約費用の異なる構成、起動中の圧迫、縮退と取消の競合、最後の子の終了前後を検査する。機種ごとに単体、同一個体内の並行生成、複数個体の順で計測し、合格した構成だけを許可する。
 
 ## V14 · Swift Distributed Actors の実装検証
@@ -176,3 +176,14 @@ TEST_RUNNER_VOYAGER_NATIVE="$PWD/.build/muse-0.1.0rc7" timeout 420 xcodebuild te
     -scheme Voyager-Package -destination 'platform=macOS,arch=arm64' \
     -parallel-testing-enabled NO -only-testing:VoyagerMuseTests/NativeTests
 ```
+
+## Signed Debug integration · 2026-12-21
+
+The earlier text-only runs above describe the previous profile. The signed ORION Debug app now uses Glimmer 1.5 30B Metal INT4 text-vision with DFlash-2, one active session, a 16,384-token context and four prefix entries.
+
+| Check | Observed result on the 36 GiB M4 Max |
+|---|---|
+| VoyagerIntegrationTests via the bundled service | After an intervening analysis, the original chat answered 6527 and reused 41 of 185 prompt tokens. An identical prompt in another chat reused zero. The edited prompt answered 7431. |
+| Same signed service | A generated file call read a random value from a temporary workspace. A structured reply decoded to the requested count. The JPEG was identified as blue with no cached image tokens. |
+| NativeTests on Metal | Cancellation followed by another generation succeeded. |
+| Bounds | These runs establish functional behavior under available memory. A separate GUI run lost the worker after operation discovery. The service returned an interruption and the turn remained incomplete. The cause was not recorded by the helper. |

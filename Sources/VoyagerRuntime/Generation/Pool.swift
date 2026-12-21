@@ -53,6 +53,7 @@ package final class Pool: Sendable {
     private actor Session: InferenceSession {
         let pool: Pool
         let generation: String
+        let lifetime = Generation.Lifetime()
         var current: Generation?
         var reading = false
         var closed = false
@@ -70,7 +71,7 @@ package final class Pool: Sendable {
             guard !closed else { throw .interrupted }
             guard current == nil else { throw .conflict }
             try pool.validate(request)
-            let job = Generation(request)
+            let job = Generation(request, lifetime: lifetime)
             try pool.slots.withLock { slots throws(ServiceFailure) in
                 guard !slots.isEmpty else { throw .unavailable }
                 guard let id = slots.first(where: { $0.value.active == nil })?.key else { throw .overloaded }
@@ -99,6 +100,7 @@ package final class Pool: Sendable {
 
         func shutdown() async {
             closed = true
+            lifetime.close()
             current?.finish(.success(.cancelled))
             current = nil
         }

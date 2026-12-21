@@ -33,6 +33,7 @@ public enum ManagedClient {
     /// Acquires a GUI lease, reports the initial status, and waits for cancellation or disconnection.
     public static func run(
         executable: URL,
+        serviceReady: @escaping @Sendable (Service) async -> Void = { _ in },
         connected: @escaping @Sendable (_ status: ServiceStatus) async -> Void
     ) async throws {
         let endpoint = try Endpoint.makeForCurrentUser()
@@ -53,6 +54,7 @@ public enum ManagedClient {
                 guard channel.isActive else { throw Endpoint.Failure.disconnected }
                 guard UUID(uuidString: status.generation) != nil else { throw Endpoint.Failure.incompatible }
                 await connected(status)
+                await serviceReady(service)
                 try await channel.closeFuture.get()
                 try Task.checkCancellation()
                 throw Endpoint.Failure.disconnected

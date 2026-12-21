@@ -3,6 +3,14 @@ import VoyagerActors
 
 /// A single request with a bounded, single-reader mailbox shared with the backend thread.
 package final class Generation: Sendable {
+    /// Server-owned lease identity shared only by requests on one connection.
+    package final class Lifetime: Sendable {
+        private let closed = Mutex(false)
+        package var ended: Bool { closed.withLock { $0 } }
+        func close() { closed.withLock { $0 = true } }
+    }
+    package let lifetime: Lifetime
+
     /// The immutable input and connection-local cancellation credential.
     package let request: GenerationRequest
     private typealias Reply = Result<GenerationEvent, ServiceFailure>
@@ -19,7 +27,10 @@ package final class Generation: Sendable {
     private let state = Mutex(State())
 
     /// Captures the request before reserving a worker.
-    package init(_ request: GenerationRequest) { self.request = request }
+    package init(_ request: GenerationRequest, lifetime: Lifetime = Lifetime()) {
+        self.request = request
+        self.lifetime = lifetime
+    }
 
     /// Authorizes the only generation write unless cancellation won during open.
     package func authorizeSend() -> Bool {

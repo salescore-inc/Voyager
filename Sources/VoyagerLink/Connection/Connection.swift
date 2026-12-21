@@ -102,7 +102,8 @@ public enum Connection {
             maximumInFlightCalls: 16,
             maximumConcurrentInboundCalls: 16,
             maximumRetainedInboundResults: 16,
-            maximumTransportEndpoints: 1
+            maximumTransportEndpoints: 1,
+            maximumFrameBytes: 6 << 20, maximumPayloadBytes: 5 << 20
         )
         let transport = ActorSocket(writer, configuration: configuration)
         let system = try SwiftActorSystem(

@@ -3,13 +3,14 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 version=0.1.0rc7
-target="$root/.build/muse-$version"
+build="${MUSE_BUILD_DIR:-$root/.build}"
+target="$build/muse-$version"
 if [[ "$(uname -m)" != arm64 || "$(sw_vers -productVersion | cut -d . -f1)" -lt 26 ]]; then
     echo 'Muse requires Apple Silicon and macOS 26 or later.' >&2
     exit 1
 fi
-mkdir -p "$root/.build"
-scratch="$(mktemp -d "$root/.build/muse-install.XXXXXX")"
+mkdir -p "$build"
+scratch="$(mktemp -d "$build/muse-install.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \

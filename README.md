@@ -49,7 +49,7 @@ printf '%s' '日本の首都を一語で教えてください。' | .build/debug
 Ctrl-Cでクライアントを閉じると当該依頼を取り消す。サーバーを終了するには起動側でCtrl-Cを押す。
 1プロセス1生成枠で、使用中の追加要求には `overloaded` を返す。
 上限は入力のUTF-8バイト数を使って安全側で判定し、出力は最大1,024トークン。
-ツール、画像、KVの共有は未対応。ORION本体は引き続きoMLXで推論する。
+ORION と接続する場合は、会話ごとのセッションでテキスト、画像、ツール呼び出しを処理する。CLI の chat は単発のテキスト入力に対応する。
 
 ## Swift からの利用
 
@@ -66,7 +66,7 @@ func readStatus(at path: String) async throws -> ServiceStatus {
 }
 ```
 
-ホスト側は受理した NIO チャネルごとに `VoyagerLink.Connection.serve(on:session:)` を呼び、接続単位の [InferenceSession](Sources/VoyagerActors/Service/InferenceSession.swift) を渡す。アプリ側の API は [VoyagerActors.Service](Sources/VoyagerActors/Service/Service.swift) に定義した。生成開始後は `next` で差分を受け取る。明示取消には ID と取消キーが必要。成功を示す終端は `completed` のみ。
+ホスト側は受理した NIO チャネルごとに `VoyagerLink.Connection.serve(on:session:)` を呼び、接続単位の [InferenceSession](Sources/VoyagerActors/Service/InferenceSession.swift) を渡す。アプリ側の API は [VoyagerActors.Service](Sources/VoyagerActors/Service/Service.swift) に定義した。生成開始後は `next` で差分を受け取る。明示取消には ID と取消キーが必要。CLI は `completed`、アプリは使用量付きの `result` で終端を確認する。
 
 ### 確認とスキーマ更新
 

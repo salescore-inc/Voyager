@@ -54,6 +54,9 @@ extension GenerationEvent: ActorPortableValue {
         case .text(let value0):
             caseID = 1
             try associated.append(message: value0.encodeActorValue(), field: ActorFieldID(1))
+        case .result(let value0):
+            caseID = 5
+            try associated.append(message: value0.encodeActorValue(), field: ActorFieldID(1))
         case .completed:
             caseID = 2
         case .lengthLimit:
@@ -77,6 +80,11 @@ extension GenerationEvent: ActorPortableValue {
             let value0 = try String.decodeActorValue(from: field0.payloadBuffer(), options: associatedOptions.descending())
             if let _ = try decoded.associatedValues.nextField() { throw ActorSystemError.decodingFailed }
             return .text(value0)
+        case 5:
+            guard let field0 = try decoded.associatedValues.nextField(), field0.id == ActorFieldID(1), field0.wireType == .message else { throw ActorSystemError.decodingFailed }
+            let value0 = try GenerationResult.decodeActorValue(from: field0.payloadBuffer(), options: associatedOptions.descending())
+            if let _ = try decoded.associatedValues.nextField() { throw ActorSystemError.decodingFailed }
+            return .result(value0)
         case 2:
             if let _ = try decoded.associatedValues.nextField() { throw ActorSystemError.decodingFailed }
             return .completed
@@ -99,6 +107,11 @@ extension GenerationRequest: ActorPortableValue {
         try encoder.append(message: model.encodeActorValue(), field: ActorFieldID(3))
         try encoder.append(message: messages.encodeActorValue(), field: ActorFieldID(4))
         try encoder.append(message: maxTokens.encodeActorValue(), field: ActorFieldID(5))
+        try encoder.append(message: conversationID.encodeActorValue(), field: ActorFieldID(6))
+        try encoder.append(message: tokens.encodeActorValue(), field: ActorFieldID(7))
+        try encoder.append(message: images.encodeActorValue(), field: ActorFieldID(8))
+        try encoder.append(message: tools.encodeActorValue(), field: ActorFieldID(9))
+        try encoder.append(message: recipient.encodeActorValue(), field: ActorFieldID(10))
         return encoder.finish()
     }
     public static func decodeActorValue(from payload: ActorByteBuffer, options: ActorPortableDecodingOptions) throws -> Self {
@@ -108,6 +121,11 @@ extension GenerationRequest: ActorPortableValue {
         var _model: String?
         var _messages: [ChatMessage]?
         var _maxTokens: Int?
+        var _conversationID: String?
+        var _tokens: [Int]?
+        var _images: [String]?
+        var _tools: [String]?
+        var _recipient: String?
         while let field = try decoder.nextField() {
             switch field.id {
             case ActorFieldID(1):
@@ -125,6 +143,21 @@ extension GenerationRequest: ActorPortableValue {
             case ActorFieldID(5):
                 guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
                 _maxTokens = try Int.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(6):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _conversationID = try String.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(7):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _tokens = try [Int].decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(8):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _images = try [String].decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(9):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _tools = try [String].decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(10):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _recipient = try String.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
             default: continue
             }
         }
@@ -133,14 +166,91 @@ extension GenerationRequest: ActorPortableValue {
         guard let model = _model else { throw ActorSystemError.decodingFailed }
         guard let messages = _messages else { throw ActorSystemError.decodingFailed }
         guard let maxTokens = _maxTokens else { throw ActorSystemError.decodingFailed }
-        return Self(_actorSystemDecoded_id: id, _actorSystemDecoded_cancellationKey: cancellationKey, _actorSystemDecoded_model: model, _actorSystemDecoded_messages: messages, _actorSystemDecoded_maxTokens: maxTokens)
+        guard let conversationID = _conversationID else { throw ActorSystemError.decodingFailed }
+        guard let tokens = _tokens else { throw ActorSystemError.decodingFailed }
+        guard let images = _images else { throw ActorSystemError.decodingFailed }
+        guard let tools = _tools else { throw ActorSystemError.decodingFailed }
+        guard let recipient = _recipient else { throw ActorSystemError.decodingFailed }
+        return Self(_actorSystemDecoded_id: id, _actorSystemDecoded_cancellationKey: cancellationKey, _actorSystemDecoded_model: model, _actorSystemDecoded_messages: messages, _actorSystemDecoded_maxTokens: maxTokens, _actorSystemDecoded_conversationID: conversationID, _actorSystemDecoded_tokens: tokens, _actorSystemDecoded_images: images, _actorSystemDecoded_tools: tools, _actorSystemDecoded_recipient: recipient)
     }
-    private init(_actorSystemDecoded_id id: String, _actorSystemDecoded_cancellationKey cancellationKey: String, _actorSystemDecoded_model model: String, _actorSystemDecoded_messages messages: [ChatMessage], _actorSystemDecoded_maxTokens maxTokens: Int) {
+    private init(_actorSystemDecoded_id id: String, _actorSystemDecoded_cancellationKey cancellationKey: String, _actorSystemDecoded_model model: String, _actorSystemDecoded_messages messages: [ChatMessage], _actorSystemDecoded_maxTokens maxTokens: Int, _actorSystemDecoded_conversationID conversationID: String, _actorSystemDecoded_tokens tokens: [Int], _actorSystemDecoded_images images: [String], _actorSystemDecoded_tools tools: [String], _actorSystemDecoded_recipient recipient: String) {
         self.id = id
         self.cancellationKey = cancellationKey
         self.model = model
         self.messages = messages
         self.maxTokens = maxTokens
+        self.conversationID = conversationID
+        self.tokens = tokens
+        self.images = images
+        self.tools = tools
+        self.recipient = recipient
+    }
+}
+
+extension GenerationResult: ActorPortableValue {
+    public func encodeActorValue() throws -> ActorByteBuffer {
+        var encoder = ActorPayloadEncoder()
+        try encoder.append(message: call.encodeActorValue(), field: ActorFieldID(1))
+        try encoder.append(message: prompt.encodeActorValue(), field: ActorFieldID(2))
+        try encoder.append(message: cached.encodeActorValue(), field: ActorFieldID(3))
+        try encoder.append(message: generated.encodeActorValue(), field: ActorFieldID(4))
+        try encoder.append(message: prefillMilliseconds.encodeActorValue(), field: ActorFieldID(5))
+        try encoder.append(message: decodeMilliseconds.encodeActorValue(), field: ActorFieldID(6))
+        try encoder.append(message: truncated.encodeActorValue(), field: ActorFieldID(7))
+        return encoder.finish()
+    }
+    public static func decodeActorValue(from payload: ActorByteBuffer, options: ActorPortableDecodingOptions) throws -> Self {
+        var decoder = try ActorPayloadDecoder(payload, options: options)
+        var _call: String?
+        var _prompt: Int?
+        var _cached: Int?
+        var _generated: Int?
+        var _prefillMilliseconds: Int?
+        var _decodeMilliseconds: Int?
+        var _truncated: Bool?
+        while let field = try decoder.nextField() {
+            switch field.id {
+            case ActorFieldID(1):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _call = try String.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(2):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _prompt = try Int.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(3):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _cached = try Int.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(4):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _generated = try Int.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(5):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _prefillMilliseconds = try Int.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(6):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _decodeMilliseconds = try Int.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            case ActorFieldID(7):
+                guard field.wireType == .message else { throw ActorSystemError.decodingFailed }
+                _truncated = try Bool.decodeActorValue(from: field.payloadBuffer(), options: options.descending())
+            default: continue
+            }
+        }
+        guard let call = _call else { throw ActorSystemError.decodingFailed }
+        guard let prompt = _prompt else { throw ActorSystemError.decodingFailed }
+        guard let cached = _cached else { throw ActorSystemError.decodingFailed }
+        guard let generated = _generated else { throw ActorSystemError.decodingFailed }
+        guard let prefillMilliseconds = _prefillMilliseconds else { throw ActorSystemError.decodingFailed }
+        guard let decodeMilliseconds = _decodeMilliseconds else { throw ActorSystemError.decodingFailed }
+        guard let truncated = _truncated else { throw ActorSystemError.decodingFailed }
+        return Self(_actorSystemDecoded_call: call, _actorSystemDecoded_prompt: prompt, _actorSystemDecoded_cached: cached, _actorSystemDecoded_generated: generated, _actorSystemDecoded_prefillMilliseconds: prefillMilliseconds, _actorSystemDecoded_decodeMilliseconds: decodeMilliseconds, _actorSystemDecoded_truncated: truncated)
+    }
+    private init(_actorSystemDecoded_call call: String, _actorSystemDecoded_prompt prompt: Int, _actorSystemDecoded_cached cached: Int, _actorSystemDecoded_generated generated: Int, _actorSystemDecoded_prefillMilliseconds prefillMilliseconds: Int, _actorSystemDecoded_decodeMilliseconds decodeMilliseconds: Int, _actorSystemDecoded_truncated truncated: Bool) {
+        self.call = call
+        self.prompt = prompt
+        self.cached = cached
+        self.generated = generated
+        self.prefillMilliseconds = prefillMilliseconds
+        self.decodeMilliseconds = decodeMilliseconds
+        self.truncated = truncated
     }
 }
 

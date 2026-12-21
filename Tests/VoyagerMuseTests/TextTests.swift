@@ -50,3 +50,38 @@ final class TextTests: XCTestCase {
         XCTAssertThrowsError(try parser.consume("<|eom|><|start|>assistant to=tool<|message|>payload"))
     }
 }
+
+extension TextTests {
+    func testToolRouting() throws {
+        let body = #"<atem:function_calls><atem:invoke name="lookup"></atem:invoke></atem:function_calls>"#
+        let message = " to=lookup<|message|>" + body + "<|eot|>"
+        var parser = RecipientParser(tools: ["lookup"])
+        for fragment in message {
+            XCTAssertEqual(try parser.consume(String(fragment)), "")
+        }
+        XCTAssertEqual(try parser.finish(reason: "stop"), .completed)
+        XCTAssertEqual(parser.call, body)
+        var wrong = RecipientParser(tools: ["read"])
+        XCTAssertThrowsError(try wrong.consume(message))
+        var mismatched = RecipientParser(tools: ["read", "lookup"])
+        _ = try mismatched.consume(" to=read<|message|>" + body)
+        XCTAssertThrowsError(try mismatched.finish(reason: "stop"))
+    }
+
+    func testImageBindings() throws {
+        func request(_ ids: [Int], images: [String]) -> GenerationRequest {
+            .init(id: "turn", cancellationKey: "key", model: Prompt.model, messages: [], maxTokens: 64,
+                  conversationID: "chat", tokens: ids, images: images)
+        }
+        let ids = [200000, 200080, 200092, 200092, 200081, 10]
+        XCTAssertThrowsError(try Prompt.validate(request(ids, images: [])))
+        XCTAssertThrowsError(try Prompt.validate(request([1, 2], images: ["/9g="])))
+        XCTAssertThrowsError(try Prompt.validate(request(ids, images: ["bad"])))
+        let checked = request(ids, images: ["/9g="])
+        try Prompt.validate(checked)
+        let parts = try Prompt.segments(checked)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertEqual(parts.first?["ids"] as? [Int], [200000])
+        XCTAssertEqual(parts.last?["ids"] as? [Int], [10])
+    }
+}

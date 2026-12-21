@@ -12,9 +12,9 @@ flowchart LR
   A --> M[ManagementSession]
   M -->|登録| L[ManagedLifetime]
   H[VoyagerLink.Host] -->|受付・切断| L
-  G -->|推論| O[oMLX]
+  G -->|推論| C
   T[voyager chat] --> A
-  M -->|単体版のみ| B[Pool]
+  M -->|推論| B[Pool]
   B --> D[Muse Driver]
   D --> N[Metal worker]
 ```
@@ -287,7 +287,7 @@ VoyagerMuse の内部だけで特定版の多重化プロトコルを扱う。�
 
 ## 9. ORION への接続条件
 
-現行の同梱 oMLX を維持する。移行時はクライアントから要求する機能を接続時と要求時に照合する。公式版のテキスト経路だけでは画像、強制ツール指定、制約付き構造化出力を保証できない。プロンプトへの追記だけでこれらの保証を満たした扱いにはしない。未対応は機能名を明示して拒否する。
+The signed helper owns inference. The GUI validates structured output and required tool arguments before publishing a result. Unsupported recipients and invalid output fail explicitly.
 
 単体 CLI → Swift クライアント → ORION の Debug 比較 → 署名済み配布版の独立環境試験の順で検証する。サーバーとアプリの依存グラフを分離し、SDK 接続時にはアプリ側の NIO 解決結果も検査する。同梱時は両エンジンを同時に先読みしない。切替前に旧エンジンの解放を確認し、障害時に利用者の入力を別エンジンへ自動転送しない。
 
@@ -300,31 +300,15 @@ ManagedLifetime serializes admission, registration, timeout and disconnection. U
 
 ManagedClient starts at most one child at a time. After a lock conflict it checks for a running socket and available ownership with bounded backoff within the original deadline. Each reconnection creates a fresh actor system and lease. ORION owns recovery policy. The explicit bootstrap registers Service before resolution. The generator omits automatic reverse registration and shortens module-local symbols without rewriting wire identifiers. Update both peers together.
 
-### Standalone text milestone
 
-```text
-CLI → Host (exclusive descriptor) → leased ManagementSession → Runtime session
-                                                    ↓
-                                   Pool → available worker → open → send → drain → close
-```
+### Managed and standalone inference
 
-| Owner | Contract and test |
-|---|---|
-| Host | Acquire exclusive ownership before launch. Pass a duplicate to the child. Keep the managed helper independent of native assets. Check double launch and exit. |
-| Pool | Reserve only an idle worker, without a waiting queue. A per-connection session owns one bounded reply. A disconnected or cancelled caller cannot free a busy worker. Test admission and disconnect. |
-| Generation | Linearize send authorization and cancellation. Allow one waiting read, bound output to 64 KiB and generation to 1024 tokens. Deliver the first terminal once. Test races and read limits. |
-| Muse | Dedicated thread owns pipes, monotonically increasing operation IDs and process exit. Drain diagnostics separately. Retire on protocol loss, missing progress or failed cleanup. Match the pinned template and expose only user text. Test on Metal. |
+ORION → leased Service → Pool → single driver thread → Muse Glimmer text-vision + DFlash-2.
+The same backend serves the standalone CLI. The host lock outlives the native process.
 
-The pilot uses a fixed local cache revision, a conservative UTF-8 context bound
-and no KV sharing. The native tokenizer reads tokenizer.json directly with
-explicit special IDs. The Swift formatter embeds the text-only template behavior.
-No Python tokenizer configuration is executed. The verified 36 GiB test host is
-the initial target. Profile expansion and provider selection remain separate work.
-
-The initial 36 GiB profile checks 21 GiB for the Metal working set including
-load headroom and leaves 4 GiB beyond wired and compressed memory. These are
-admission thresholds for the pilot, not a peak-memory guarantee. Only one
-instance can start under the exclusive service lock. The native thread checks
-idle pipes within 100 ms, requests within 50 ms, write progress within 5 s,
-cancellation drain within 15 s and ordinary frame progress within 120 s.
-Malformed frames and recovery timeouts retire the instance without replay.
+| Owner | State and transitions | Verification |
+|---|---|---|
+| Pool | One slot reserved through drain. Lease shutdown invalidates reuse and cancels outstanding work. | Admission and disconnect tests |
+| Driver | Empty → open → complete → reuse on matching lease and conversation. Native checkpoints are process-wide, so fence owner changes and unsafe results by retiring the child before any subsequent send. Images use isolated state. | Cache model and native token counts |
+| Worker | One session, 16384 total tokens, four prefix entries at 512-token intervals. Native token comparison bounds reuse to the matching prefix. | Native continuation and edits |
+| Parser | Private, user or declared tool recipient → bounded response. Invalid protocol retires the slot. | Fragmentation, tools and cancellation tests |

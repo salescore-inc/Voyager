@@ -16,7 +16,7 @@ public enum Host {
     }
 
     /// Serves clients with a deadline for initial and per-connection registration.
-    static func serve(
+    package static func serve(
         at endpoint: Endpoint, managed: Bool, registrationLimit: Duration, backend: (any Backend)? = nil
     ) async throws {
         try await endpoint.withLockedDescriptor { lock in
