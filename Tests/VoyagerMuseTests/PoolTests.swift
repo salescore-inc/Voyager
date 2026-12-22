@@ -35,6 +35,37 @@ final class PoolTests: XCTestCase {
         XCTAssertTrue(replacement.cancelled)
     }
 
+    func testRejectionIsScopedAndReplacementRequiresAdmission() async throws {
+        let pool = Pool { _ in }
+        let id = pool.register()
+        let client = pool.session(generation: "test")
+        try await client.begin(request)
+        let job = try XCTUnwrap(pool.assignment(for: id))
+        pool.reject(id, generation: job, failure: .interrupted)
+        do { _ = try await client.next("one"); XCTFail() }
+        catch { XCTAssertEqual(error, .interrupted) }
+        try await client.begin(request)
+        let second = try XCTUnwrap(pool.assignment(for: id))
+        pool.reject(id, generation: job, failure: .interrupted)
+        XCTAssertTrue(pool.assignment(for: id) === second)
+        pool.retire(id)
+        let recovering = try await client.status()
+        XCTAssertEqual(recovering.readyWorkers, 0)
+        do { _ = try await client.next("one"); XCTFail() }
+        catch { XCTAssertEqual(error, .interrupted) }
+        let replacement = pool.register()
+        XCTAssertNil(pool.assignment(for: replacement))
+        try await client.begin(request)
+        let fresh = try XCTUnwrap(pool.assignment(for: replacement))
+        pool.release(replacement, generation: fresh, result: .completed)
+        let terminal = try await client.next("one")
+        XCTAssertEqual(terminal, .completed)
+        pool.retire(replacement)
+        pool.finishSupervision()
+        do { _ = try await client.status(); XCTFail() }
+        catch { XCTAssertEqual(error, .unavailable) }
+    }
+
     func testDeliveryAndWorkerLoss() async throws {
         let pool = Pool { _ in }
         let id = pool.register()

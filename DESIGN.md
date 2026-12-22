@@ -312,3 +312,5 @@ The same backend serves the standalone CLI. The host lock outlives the native pr
 | Driver | Empty → open → complete → reuse on matching lease and conversation. Native checkpoints are process-wide, so fence owner changes and unsafe results by retiring the child before any subsequent send. Images use isolated state. | Cache model and native token counts |
 | Worker | One session, 16384 total tokens, four prefix entries at 512-token intervals. Native token comparison bounds reuse to the matching prefix. | Native continuation and edits |
 | Parser | Private, user or declared tool recipient → bounded response. Invalid protocol retires the slot. | Fragmentation, tools and cancellation tests |
+
+The managed driver thread owns one worker lifetime at a time. Pipe EOF during idle polling or generation withdraws the slot. Release the old child and its session before validating fresh assets. A successful user generation renews the replacement allowance. The pool retains the client lease but never retains a failed job or its KV.

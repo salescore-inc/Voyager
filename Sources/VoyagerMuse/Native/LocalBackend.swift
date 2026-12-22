@@ -11,6 +11,7 @@ struct LocalBackend: Backend {
 
     /// Starts one native instance under the host lock.
     func run(lock: Int32) async {
+        defer { if managed { pool.finishSupervision() } }
         if managed {
             let files = FileManager.default
             let tokenizer = files.homeDirectoryForCurrentUser.appendingPathComponent(
@@ -20,7 +21,7 @@ struct LocalBackend: Backend {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
-        await Driver.run(directory: directory, lock: lock, pool: pool)
+        await Driver.run(directory: directory, lock: lock, pool: pool, managed: managed)
     }
 
     /// Allocates a connection-scoped request owner.

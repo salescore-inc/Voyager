@@ -69,3 +69,11 @@ or incomplete output fences all private checkpoints before subsequent use. Repor
 reused tokens. Test continuation, edited input, isolation, cancellation and image changes.
 Accept only declared tool recipients and complete calls. ORION validates arguments and owns
 approval and execution. Never expose private channels or replay calls after disconnection.
+
+## Managed worker loss
+
+Only the managed helper may replace an unexpectedly exited, previously qualified native worker. Retire its slot and terminate its assignment before reaping it. Validate the replacement with a fresh private probe before publishing capacity. Allow one replacement until a real request completes. Shutdown, failed qualification and repeated loss stop the loop. No driver resubmits a job. Standalone mode remains fail-closed.
+
+During qualification or replacement a live managed backend reports zero slots. Once supervision has terminated it reports unavailable instead of continuing to advertise a pending startup. The GUI observes changes over its existing lease and offers a manual restart after terminal failure. Diagnostics may log the failure category and stage, never prompts or output.
+
+A lease may warm the public prefix using one sampling token with no tools, images or forced recipient. Consume this token privately even on a normal stop. Require valid usage and a native stop or length terminal. No prefill counts as a user answer or renews a replacement. A rejected model response interrupts only its assignment and invalidates its private cache. It must not terminate the managed service.

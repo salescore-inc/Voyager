@@ -9,6 +9,13 @@ package final class Pool: Sendable {
         var active: Generation?
     }
     private let slots = Mutex<[UUID: Slot]>([:])
+    private let offline = Mutex(false)
+
+    /// Called only by the supervisor after the final slot has been retired.
+    package func finishSupervision() {
+        offline.withLock { $0 = true }
+    }
+
     private let validate: @Sendable (GenerationRequest) throws(ServiceFailure) -> Void
 
     /// Installs the input policy for the pool's model.
@@ -36,12 +43,21 @@ package final class Pool: Sendable {
 
     /// Makes the slot reusable after close, then wakes the terminal reader.
     package func release(_ id: UUID, generation: Generation, result: GenerationEvent) {
+        finish(id, generation: generation, outcome: .success(result))
+    }
+
+    /// Keeps a healthy supervisor available after an invalid recipient or oversized response.
+    package func reject(_ id: UUID, generation: Generation, failure: ServiceFailure) {
+        finish(id, generation: generation, outcome: .failure(failure))
+    }
+
+    private func finish(_ id: UUID, generation: Generation, outcome: Result<GenerationEvent, ServiceFailure>) {
         let owned = slots.withLock { slots in
             guard slots[id]?.active === generation else { return false }
             slots[id]?.active = nil
             return true
         }
-        if owned { generation.finish(.success(result)) }
+        if owned { generation.finish(outcome) }
     }
 
     /// Creates isolated connection state for the host.
@@ -64,7 +80,8 @@ package final class Pool: Sendable {
         }
 
         func status() async throws(ServiceFailure) -> ServiceStatus {
-            ServiceStatus(generation: generation, readyWorkers: pool.slots.withLock { $0.count }, queuedRequests: 0)
+            guard !pool.offline.withLock({ $0 }) else { throw .unavailable }
+            return ServiceStatus(generation: generation, readyWorkers: pool.slots.withLock { $0.count }, queuedRequests: 0)
         }
 
         func begin(_ request: GenerationRequest) async throws(ServiceFailure) {
