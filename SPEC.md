@@ -72,7 +72,7 @@ approval and execution. Never expose private channels or replay calls after disc
 
 ## Managed worker loss
 
-Only the managed helper may replace an unexpectedly exited, previously qualified native worker. Retire its slot and terminate its assignment before reaping it. Validate the replacement with a fresh private probe before publishing capacity. Allow one replacement until a real request completes. Shutdown, failed qualification and repeated loss stop the loop. No driver resubmits a job. Standalone mode remains fail-closed.
+Only the managed helper may replace a previously qualified native worker that exits or misses a native I/O deadline. Retire its slot and terminate its assignment before reaping it. Validate the replacement with a fresh private probe before publishing capacity. Allow one replacement until a real request completes. Shutdown, failed qualification and repeated loss stop the loop. No driver resubmits a job. Standalone mode remains fail-closed.
 
 During qualification or replacement a live managed backend reports zero slots. Once supervision has terminated it reports unavailable instead of continuing to advertise a pending startup. The GUI observes changes over its existing lease and offers a manual restart after terminal failure. Diagnostics may log the failure category and stage, never prompts or output.
 

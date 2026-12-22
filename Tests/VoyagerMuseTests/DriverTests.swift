@@ -92,6 +92,23 @@ final class DriverTests: XCTestCase {
         }
     }
 
+    func testDeadlineConsumesTheSameReplacementAsAnExit() async throws {
+        try await withDriver(managed: true) { pool in
+            try await assertFailure(.deadline, .interrupted, in: pool)
+            try await waitForWorkers(1, in: pool)
+            let reply = try await generate("hello", in: pool)
+            XCTAssertEqual(reply, "ok")
+            try await assertFailure(.deadline, .interrupted, in: pool)
+            try await waitForWorkers(1, in: pool)
+            try await assertFailure(.exit, .interrupted, in: pool)
+            try await waitForWorkers(0, in: pool)
+        }
+        try await withDriver(managed: false) { pool in
+            try await assertFailure(.deadline, .interrupted, in: pool)
+            try await waitForWorkers(0, in: pool)
+        }
+    }
+
     func testWorkerLossPolicy() async throws {
         try await withDriver(managed: true) { pool in
             for _ in 0..<2 {

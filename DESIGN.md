@@ -313,7 +313,7 @@ The same backend serves the standalone CLI. The host lock outlives the native pr
 | Worker | One session, 16384 total tokens, four prefix entries at 512-token intervals. Native token comparison bounds reuse to the matching prefix. | Native continuation and edits |
 | Parser | Private, user or declared tool recipient → bounded response. Only known control markers delimit messages. A rejected response retires the native session, not the slot. | Fragmentation, literal markers, tools and cancellation tests |
 
-The managed driver thread owns one worker lifetime at a time. Pipe EOF during idle polling or generation withdraws the slot. Release the old child and its session before validating fresh assets. A successful user generation renews the replacement allowance. The pool retains the client lease but never retains a failed job or its KV.
+The managed driver thread owns one worker lifetime at a time. Pipe EOF or a native I/O deadline withdraws the slot. Both consume the same bounded replacement allowance. Release the old child and its session before validating fresh assets. A successful user generation renews the replacement allowance. The pool retains the client lease but never retains a failed job or its KV.
 
 Driver owns the wire protocol and depends on the Worker contract. Assets verifies the pinned files and Child implements Worker over pipes. Tests substitute a scripted Worker at this boundary, so production has no alternate path.
 
@@ -322,6 +322,6 @@ Driver owns the wire protocol and depends on the Worker contract. Assets verifie
 | Error for the active generation, or its session open | Fail that request, retire the child, relaunch on the next request | Kept |
 | Rejected or oversized model response | Same | Kept |
 | Error for an issued cancellation | Settle the control, keep draining until the generation terminal | Kept |
-| Unknown ID, conflicting frame or missed deadline | Isolate the worker | Withdrawn |
-| Unexpected exit after qualification | Replace once in managed mode, stay offline in standalone mode | Withdrawn |
+| Unknown ID or conflicting frame | Isolate the worker | Withdrawn |
+| Unexpected exit or missed I/O deadline after qualification | Replace once in managed mode, stay offline in standalone mode | Withdrawn |
 | Stop during verification, launch or generation | Interrupt at the next check | Withdrawn |

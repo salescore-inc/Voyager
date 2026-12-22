@@ -95,9 +95,12 @@ package final class Driver {
                 stage = "qualification"
                 defer { if driver.qualified { stage = "serving" } }
                 do { try driver.serve(pool) }
-                catch Failure.exited where driver.qualified {
-                    loss = driver.served
-                    throw Failure.exited
+                catch let failure as Failure where driver.qualified {
+                    switch failure {
+                    case .exited, .deadline: loss = driver.served
+                    default: break
+                    }
+                    throw failure
                 }
             }
         } catch is CancellationError where stop.flag.withLock({ $0 }) {

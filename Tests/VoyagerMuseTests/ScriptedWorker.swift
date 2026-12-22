@@ -5,6 +5,7 @@ import Foundation
 final class ScriptedWorker: Worker {
     enum Script: String, CaseIterable {
         case refuse = "SCRIPT-REFUSE", overflow = "SCRIPT-OVERFLOW", malformed = "SCRIPT-MALFORMED"
+        case deadline = "SCRIPT-DEADLINE"
         case exit = "SCRIPT-EXIT", unknown = "SCRIPT-UNKNOWN", hold = "SCRIPT-HOLD", literal = "SCRIPT-LITERAL"
     }
 
@@ -13,6 +14,7 @@ final class ScriptedWorker: Worker {
         "ready": true, "multiplexed": true, "max_named_sessions": 1, "max_inflight_requests": 1,
         "supports_image": true, "default_stop_strings": ["<|end_of_text|>", "<|eot|>"]
     ]]
+    private var timedOut = false
     private var exited = false
 
     func send(_ fields: [String: Any]) throws {
@@ -37,6 +39,7 @@ final class ScriptedWorker: Worker {
         case .refuse: return frames.append(["request_id": id, "error": "refused", "code": "invalid_argument"])
         case .overflow: return frames.append(["request_id": id, "error": "long", "code": "context_length_exceeded"])
         case .unknown: return frames.append(["request_id": id + 100, "error": "stray"])
+        case .deadline: timedOut = true; return
         case .exit: exited = true; return
         case .hold: return frames.append(["request_id": id, "token": " to=user<|message|>partial"])
         case .malformed: body = "a<|message|>b"
@@ -48,6 +51,7 @@ final class ScriptedWorker: Worker {
     }
 
     func pollFrame(milliseconds: Int32) throws -> Data? {
+        if timedOut { throw Assets.Failure.deadline }
         if exited { throw Assets.Failure.exited }
         guard !frames.isEmpty else { usleep(1000); return nil }
         return try JSONSerialization.data(withJSONObject: frames.removeFirst())
