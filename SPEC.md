@@ -84,7 +84,7 @@ A native error naming the active request fails only that request in managed and 
 
 Only complete known control markers delimit messages. Preserve any other text, including `<|` and a trailing `<`, in its own channel. Reject a known control marker in an invalid position.
 
-Stopping the service interrupts asset verification at the next 4 MiB chunk, so ownership does not wait for the whole model to be hashed.
+Stopping the service interrupts asset verification at the next 4 MiB chunk, so ownership does not wait for the whole model to be hashed. Standalone prompts use the current date in the local time zone, as the official template does.
 
 ## Package boundary
 

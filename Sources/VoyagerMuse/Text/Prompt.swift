@@ -46,7 +46,7 @@ package enum Prompt {
     }
 
     /// Renders a system instruction followed by alternating user/assistant turns.
-    static func render(_ request: GenerationRequest, date: String = Date.now.ISO8601Format().prefix(10).description)
+    static func render(_ request: GenerationRequest, date: String = currentDate())
         throws(ServiceFailure) -> String {
         guard request.model == model else { throw .invalidRequest("model") }
         guard (1...1024).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
@@ -91,6 +91,11 @@ package enum Prompt {
         prompt += "<|start|>assistant"
         guard prompt.utf8.count + request.maxTokens + 1 <= 8192 else { throw .invalidRequest("context") }
         return prompt
+    }
+
+    /// Returns the calendar date in the given time zone, as the official template does.
+    static func currentDate(_ now: Date = .now, in timeZone: TimeZone = .current) -> String {
+        now.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
     }
 
     /// Neutralizes reserved markers exactly as the text template does.

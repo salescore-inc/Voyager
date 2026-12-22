@@ -201,5 +201,6 @@ SwiftPM Debug, Swift 6.4.3. DriverTests runs the real Driver and Pool against an
 | Shutdown during verification | Verification stops at the next check. A file larger than one chunk stops before its second chunk |
 | Literal markers | `<|` and a trailing `<` survive every fragmentation boundary. Misplaced control markers are rejected |
 | Image limit | Eight images are admitted and nine rejected. The limit comes from disassembling `prepare_muse_glimmer_prompt` in the pinned worker. The one-image branch belongs to `.ptn` models |
+| Local date | One instant yields different dates in UTC and Asia/Tokyo |
 
 **Not verified on Metal**: the error frame emitted by the real worker, eight images in one prompt, and restart after interrupted verification. The running ORION service held the ownership lock and GPU memory.

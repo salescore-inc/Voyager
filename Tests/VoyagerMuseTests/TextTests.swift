@@ -123,6 +123,12 @@ extension TextTests {
         XCTAssertThrowsError(try Prompt.validate(request(9)))
     }
 
+    func testDateFollowsTimeZone() throws {
+        let instant = Date(timeIntervalSince1970: 1_798_156_800 - 3600)
+        XCTAssertEqual(Prompt.currentDate(instant, in: try XCTUnwrap(TimeZone(identifier: "UTC"))), "2026-12-24")
+        XCTAssertEqual(Prompt.currentDate(instant, in: try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))), "2026-12-25")
+    }
+
     func testVerificationStopsBetweenChunks() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data(count: 9 << 20).write(to: file)
