@@ -73,7 +73,7 @@ func readStatus(at path: String) async throws -> ServiceStatus {
 ### 確認とスキーマ更新
 
 ```sh
-timeout 180 swift test --filter 'ConnectionTests|ManagedHostTests|PoolTests|TextTests|AdmissionTests'
+timeout 180 swift test --filter 'ConnectionTests|ManagedHostTests|PoolTests|TextTests|DriverTests|AdmissionTests'
 ```
 
 初回は依存解決を先に行う。通常のビルドは同梱の生成コードを使用する。公開型の変更時は [swift-actor-system 0.3.0](https://github.com/1amageek/swift-actor-system/tree/0.3.0) の `actor-system` と `ActorSystemDistributed` を同じ Swift 6.4 ツールチェーンでビルドし、その両方を含むディレクトリを `ACTOR_SYSTEM_BIN` に指定して [生成スクリプト](Scripts/generate-actors.sh) を実行する。`ActorSchema.lock` と生成された Swift ソースを一緒に確認する。

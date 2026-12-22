@@ -18,19 +18,25 @@ package final class Driver {
         let prompt_tokens, reused_prompt_tokens, completion_tokens: Int?
         let prefill_ms, decode_ms: Double?
         let default_stop_strings: [String]?
+        let code: String?
+
+        /// The client-visible reason for a refused operation. Native messages stay private.
+        var refusal: ServiceFailure? {
+            guard error != nil else { return nil }
+            return code == "context_length_exceeded" ? .invalidRequest("context") : .interrupted
+        }
 
         /// Rejects conflicting events on the same operation.
         func validate() throws {
             let flags = [opened, closed, done, done == nil ? cancelled : nil]
-            guard error == nil, ready == nil, request_id != nil,
-                  flags.compactMap({ $0 }).count + (token == nil ? 0 : 1) == 1,
+            guard ready == nil, request_id != nil,
+                  flags.compactMap({ $0 }).count + (token == nil ? 0 : 1) + (error == nil ? 0 : 1) == 1,
                   !flags.contains(false) else { throw Failure.protocolViolation }
         }
     }
 
-    private let assets: Assets
-    private let lock: Int32
-    private var child: Child?
+    private let launcher: Worker.Launcher
+    private var child: (any Worker)?
     private var scope: (lease: Generation.Lifetime, conversation: String)?
     private var session = ""
     private var serial = 0
@@ -38,6 +44,14 @@ package final class Driver {
 
     /// Confines native process I/O and model verification to a dedicated thread.
     package static func run(directory: URL, lock: Int32, pool: Pool, managed: Bool = false) async {
+        await run(pool: pool, managed: managed) { check in
+            let assets = try Assets(directory: directory, check: check)
+            return { try Child(assets: assets, lock: lock) }
+        }
+    }
+
+    /// Supervises workers from the supplied source on a dedicated thread.
+    static func run(pool: Pool, managed: Bool, prepare: @escaping Worker.Preparation) async {
         let stop = Stop()
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -45,7 +59,7 @@ package final class Driver {
                     defer { continuation.resume() }
                     var permitted = managed
                     while !stop.flag.withLock({ $0 }) {
-                        let loss = serveNative(directory: directory, lock: lock, pool: pool, stop: stop, managed: managed)
+                        let loss = serveNative(prepare: prepare, pool: pool, stop: stop, managed: managed)
                         guard managed, let renewed = loss, permitted || renewed else { break }
                         permitted = false
                     }
@@ -60,23 +74,25 @@ package final class Driver {
     private var served = false
 
     /// Nil stops supervision. A real completion renews the one-replacement allowance.
-    private static func serveNative(directory: URL, lock: Int32, pool: Pool, stop: Stop, managed: Bool) -> Bool? {
+    private static func serveNative(prepare: Worker.Preparation, pool: Pool, stop: Stop, managed: Bool) -> Bool? {
         var loss: Bool?
         var stage = "assets"
         do {
             try autoreleasepool {
-                let assets = try Assets(directory: directory)
-                guard !stop.flag.withLock({ $0 }) else { return }
-                let driver = Driver(assets: assets, lock: lock, stop: stop)
+                let launcher = try prepare(stop.check)
+                try stop.check()
+                let driver = Driver(launcher: launcher, stop: stop)
                 defer { driver.discard() }
                 stage = "qualification"
                 defer { if driver.qualified { stage = "serving" } }
-                do { try driver.serve(pool, managed: managed) }
+                do { try driver.serve(pool) }
                 catch Failure.exited where driver.qualified {
                     loss = driver.served
                     throw Failure.exited
                 }
             }
+        } catch is CancellationError where stop.flag.withLock({ $0 }) {
+            // Shutdown is not a worker failure.
         } catch {
             let reason = (error as? Failure).map { String(describing: $0) } ?? String(describing: type(of: error))
             Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
@@ -88,17 +104,21 @@ package final class Driver {
 
     private final class Stop: Sendable {
         let flag = Mutex(false)
+
+        /// Throws once shutdown has been requested.
+        func check() throws {
+            guard !flag.withLock({ $0 }) else { throw CancellationError() }
+        }
     }
 
-    private init(assets: Assets, lock: Int32, stop: Stop) {
-        self.assets = assets
-        self.lock = lock
+    private init(launcher: @escaping Worker.Launcher, stop: Stop) {
+        self.launcher = launcher
         self.stop = stop
     }
 
     /// Requires the actual native DFlash and vision capability announcement.
     private func launch() throws {
-        let child = try Child(assets: assets, lock: lock)
+        let child = try launcher()
         self.child = child
         let hello = try receive()
         guard hello.ready == true, hello.multiplexed == true, hello.max_named_sessions == 1,
@@ -115,7 +135,7 @@ package final class Driver {
         scope = nil
     }
 
-    private func serve(_ pool: Pool, managed: Bool) throws {
+    private func serve(_ pool: Pool) throws {
         try launch()
         let probe = Generation(GenerationRequest(id: "probe", cancellationKey: "private", model: Prompt.model,
                                                 messages: [.user("「確認完了」とだけ返答してください。")], maxTokens: 128))
@@ -136,12 +156,12 @@ package final class Driver {
                     let terminal: GenerationEvent
                     do {
                         terminal = try generate(job)
-                    } catch let failure as ServiceFailure where managed {
-                        // Reject this generation and its entire native session before accepting another job.
+                    } catch let failure as ServiceFailure {
+                        // Only this request failed. Retire its native session before accepting another job.
                         discard()
                         pool.reject(id, generation: job, failure: failure)
                         Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
-                            .error("Rejected model output. Prefill: \(Self.isPrefill(request), privacy: .public)")
+                            .error("Rejected request. Prefill: \(Self.isPrefill(request), privacy: .public)")
                         return
                     }
                     pool.release(id, generation: job, result: terminal)
@@ -194,6 +214,7 @@ package final class Driver {
         try child.send(["op": operation, "request_id": serial, "session_id": session])
         let response = try receive()
         try response.validate()
+        if response.request_id == serial, let refusal = response.refusal { throw refusal }
         guard response.request_id == serial,
               operation == "open" ? response.opened == true : response.closed == true && response.existed == true
         else { throw Failure.protocolViolation }
@@ -228,10 +249,15 @@ package final class Driver {
                 if let recovery, ContinuousClock.now >= recovery { throw Failure.deadline }
             }
             try frame.validate()
-            if frame.request_id == cancellation, frame.cancelled == true, frame.done == nil, !acknowledged {
+            if frame.request_id == cancellation, !acknowledged,
+               frame.error != nil || (frame.cancelled == true && frame.done == nil) {
+                // A refused control is settled, but only the generation terminal frees the slot.
                 acknowledged = true
             } else if frame.request_id == operation, terminal == nil {
-                if let token = frame.token {
+                if let refusal = frame.refusal {
+                    guard job.cancelled else { throw refusal }
+                    terminal = .cancelled
+                } else if let token = frame.token {
                     if !job.cancelled && !prefill {
                         let text = try parser.consume(token)
                         try job.emit(text)
@@ -272,7 +298,7 @@ package final class Driver {
         guard let child else { throw Failure.exited }
         let deadline = ContinuousClock.now + .seconds(120)
         while ContinuousClock.now < deadline {
-            guard !stop.flag.withLock({ $0 }) else { throw CancellationError() }
+            try stop.check()
             try check()
             if let data = try child.pollFrame(milliseconds: 50) {
                 return try JSONDecoder().decode(Frame.self, from: data)

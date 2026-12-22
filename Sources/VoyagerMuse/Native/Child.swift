@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// Thread-confined subprocess. Only the three streams and the host lock survive exec.
-final class Child {
+final class Child: Worker {
     typealias Failure = Assets.Failure
     private let input = Pipe()
     private let output = Pipe()

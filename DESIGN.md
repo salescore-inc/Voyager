@@ -48,7 +48,7 @@ flowchart TB
 
 ## 2. 実装境界と所有者
 
-実装済みのターゲットは VoyagerActors、VoyagerLink、VoyagerCLI（実行製品 voyager）。Client、Runtime、Muse、Server は推論移行時の計画。現行の管理待受は VoyagerLink.Management が担当する。
+実装済みのターゲットは VoyagerActors、VoyagerLink、VoyagerRuntime、VoyagerMuse、VoyagerCLI（実行製品 voyager）。管理待受は VoyagerLink.Management、推論の結線は VoyagerMuse.Server が担当する。下図の VoyagerClient、VoyagerServer と、Runtime・Muse の細分化は将来の計画。
 
 ```text
 Sources/
@@ -92,7 +92,7 @@ Sources/
 
 ### 管理主体の寿命
 
-`voyager serve --model <path-to-model.pte>` は前景で起動し、指定モデルの準備を直ちに要求する。`voyager status` と `voyager chat` は既存サーバーに接続する。ORION の管理モードは、同一ユーザーの互換サーバーがない時だけ起動する。独立起動したサーバーは起動者が停止する。管理モードでは初回登録待ちの満了か最後の利用登録解除で停止する。状態照会は常駐理由に含めない。
+`voyager serve --muse <native-directory>` は前景で起動し、固定したモデルの準備を直ちに要求する。`voyager status` と `voyager chat` は既存サーバーに接続する。ORION の管理モードは、同一ユーザーの互換サーバーがない時だけ起動する。独立起動したサーバーは起動者が停止する。管理モードでは初回登録待ちの満了か最後の利用登録解除で停止する。状態照会は常駐理由に含めない。
 
 1. 起動ディレクトリに依存しないユーザー専用の固定ディレクトリを使用。スコープ内の同じロックファイルを開き、排他 `flock` を非ブロッキングで取得する。競合相手は状態を照会し、互換性違い・起動中・旧個体残存を区別できない場合は起動権なしと返す。ロックの再作成、別ソケットでの迂回、PID だけを根拠にした停止をしない。
 2. 管理主体の生存中は同じロックを保持する。子の起動ごとに `posix_spawn` のファイル操作で同じオープン済み記述子を専用 FD へ `dup2` する。標準入出力とロック以外は継承させない。子は再取得・明示解除せず終了まで保持する。親も `LOCK_UN` やファイル削除で解放しない。全所有者の close で解放する。実機で保持を確認できないバックエンドは起動対象外。
@@ -246,7 +246,7 @@ sequenceDiagram
 - VoyagerLink は SwiftNIO の接続済み Unix ソケットと ActorFrame の間を仲介する。双方で接続元を検査する。4 バイトのビッグエンディアン長とバイナリフレームを使い、上限超過、破損、切断時には当該接続と保留中の呼び出しを終了する。再接続は別の ActorSystem とし、旧参照を復活させない。
 - `acquireLease`、`status`、`begin`、`next`、`cancel` を型付きで公開する。出力は一度に一つのまとまった差分を要求する。待機時は入力をポーリングせず、セッションに次の結果が来るまで中断する。呼び出しの Task 取消と生成の取消は別の操作であり、生成の取消には明示的な cancel または生成接続の切断を使う。制御専用接続からの取消に備え ID と鍵は受理前に発行する。
 - ホストは接続ごとに InferenceSession を注入する。セッションが権限、入力の検査、順序、実行の確定、切断時の後始末を Runtime に委譲する。公開 actor は推論や資源管理を代行しない。接続スコープ終了時に session と ActorSystem を閉じる。切断後の生成は再送しない。
-- 通信層の実装範囲は接続済みチャネルからの送受信とセッション境界。管理待受、ユーザー専用ディレクトリ、管理主体の生存確認は VoyagerLink の Management が担う。推論エンジンは未接続。
+- 通信層の実装範囲は接続済みチャネルからの送受信とセッション境界。管理待受、ユーザー専用ディレクトリ、管理主体の生存確認は VoyagerLink の Management が担う。推論は Backend 契約を通じて VoyagerMuse が提供する。
 - Darwin 用の接続アダプターで UDS のアドレス種別を確認し、NIO の socket option API に SOL_LOCAL / LOCAL_PEERCRED と対応する xucred 型だけを指定する。NIO が一時領域を所有して値を返す。取得失敗、版不一致、実効 UID 不一致を拒否する。同じ UID を持つ全アプリを区別する仕組みは含めない。
 - 受信側は actor-system のフレーム長上限と最小ヘッダー長を検査し、分割されたデータを再構成する。バックエンドの処理単位と別に、接続あたり同時 16 呼び出し・受信待ち 16 フレームで試験する。上限超過時はエラーで当該接続を閉じる。これらの暫定値は配布前に実測する。
 
@@ -257,7 +257,7 @@ HTTP/1.1 と SSE は別ソケットで提供する互換アダプターとする
 
 | 操作案 | 契約 |
 |---|---|
-| `voyager serve --model <path-to-model.pte>` | ローカルの検証済みモデルで管理主体を起動。個体数の決定は管理主体に任せる |
+| `voyager serve --muse <native-directory>` | ローカルの検証済みモデルで管理主体を起動。個体数の決定は管理主体に任せる |
 | `voyager status` / `GET /runtime/status` | 管理世代、準備状態、構成、能力、待ち件数、予約・実測メモリ、個体ごとの世代・状態・使用枠・KV 実績、増減理由を返す |
 | `GET /v1/models` | 利用可能なモデルのみ。起動中は status で区別 |
 | `voyager chat` / `POST /v1/chat/completions` | OpenAI 形式の限定サブセット。初版は text の model、messages、stream、max_tokens、temperature、reasoning_effort。未対応項目を拒否 |
@@ -311,6 +311,17 @@ The same backend serves the standalone CLI. The host lock outlives the native pr
 | Pool | One slot reserved through drain. Lease shutdown invalidates reuse and cancels outstanding work. | Admission and disconnect tests |
 | Driver | Empty → open → complete → reuse on matching lease and conversation. Native checkpoints are process-wide, so fence owner changes and unsafe results by retiring the child before any subsequent send. Images use isolated state. | Cache model and native token counts |
 | Worker | One session, 16384 total tokens, four prefix entries at 512-token intervals. Native token comparison bounds reuse to the matching prefix. | Native continuation and edits |
-| Parser | Private, user or declared tool recipient → bounded response. Invalid protocol retires the slot. | Fragmentation, tools and cancellation tests |
+| Parser | Private, user or declared tool recipient → bounded response. Only known control markers delimit messages. A rejected response retires the native session, not the slot. | Fragmentation, literal markers, tools and cancellation tests |
 
 The managed driver thread owns one worker lifetime at a time. Pipe EOF during idle polling or generation withdraws the slot. Release the old child and its session before validating fresh assets. A successful user generation renews the replacement allowance. The pool retains the client lease but never retains a failed job or its KV.
+
+Driver owns the wire protocol and depends on the Worker contract. Assets verifies the pinned files and Child implements Worker over pipes. Tests substitute a scripted Worker at this boundary, so production has no alternate path.
+
+| Native observation | Driver decision | Slot |
+|---|---|---|
+| Error for the active generation, or its session open | Fail that request, retire the child, relaunch on the next request | Kept |
+| Rejected or oversized model response | Same | Kept |
+| Error for an issued cancellation | Settle the control, keep draining until the generation terminal | Kept |
+| Unknown ID, conflicting frame or missed deadline | Isolate the worker | Withdrawn |
+| Unexpected exit after qualification | Replace once in managed mode, stay offline in standalone mode | Withdrawn |
+| Stop during verification, launch or generation | Interrupt at the next check | Withdrawn |

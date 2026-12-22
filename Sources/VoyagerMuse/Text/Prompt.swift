@@ -4,6 +4,8 @@ import VoyagerActors
 /// The pinned Glimmer 1.5 text template with low reasoning and no tools.
 package enum Prompt {
     package static let model = "muse-glimmer-1.5-30b"
+    /// The per-prompt limit enforced by the pinned worker for `.pte` artifacts.
+    static let maximumImages = 8
 
     /// Applies a conservative one-token-per-UTF-8-byte upper bound before admission.
     package static func validate(_ request: GenerationRequest) throws(ServiceFailure) {
@@ -18,7 +20,7 @@ package enum Prompt {
               (1...8192).contains(request.maxTokens), request.tools.count <= 256,
               request.tools.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 128 && !["user", "self", "commentary"].contains($0) }),
               ["", "user"].contains(request.recipient) || request.tools.contains(request.recipient),
-              request.images.count <= 32, request.images.reduce(0, { $0 + $1.utf8.count }) <= 4 << 20
+              request.images.count <= maximumImages, request.images.reduce(0, { $0 + $1.utf8.count }) <= 4 << 20
         else { throw .invalidRequest("input") }
         _ = try segments(request)
     }

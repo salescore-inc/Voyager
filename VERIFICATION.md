@@ -187,3 +187,19 @@ The earlier text-only runs above describe the previous profile. The signed ORION
 | Same signed service | A generated file call read a random value from a temporary workspace. A structured reply decoded to the requested count. The JPEG was identified as blue with no cached image tokens. |
 | NativeTests on Metal | Cancellation followed by another generation succeeded. |
 | Bounds | These runs establish functional behavior under available memory. A separate GUI run lost the worker after operation discovery. The service returned an interruption and the turn remained incomplete. The cause was not recorded by the helper. |
+
+## Request failure isolation · 2026-12-22
+
+SwiftPM Debug, Swift 6.4.3. DriverTests runs the real Driver and Pool against an in-memory Worker. It does not start the native process or use Metal.
+
+| Contract | Evidence |
+|---|---|
+| Refused request, context overflow, malformed response | Only that request fails. One worker stays available and answers the next request in managed and standalone mode |
+| Refused cancellation | The slot returns only after the generation terminal |
+| Unknown operation | The worker is withdrawn |
+| Worker loss | Managed mode replaces it once per completed request. Standalone mode stays offline |
+| Shutdown during verification | Verification stops at the next check. A file larger than one chunk stops before its second chunk |
+| Literal markers | `<|` and a trailing `<` survive every fragmentation boundary. Misplaced control markers are rejected |
+| Image limit | Eight images are admitted and nine rejected. The limit comes from disassembling `prepare_muse_glimmer_prompt` in the pinned worker. The one-image branch belongs to `.ptn` models |
+
+**Not verified on Metal**: the error frame emitted by the real worker, eight images in one prompt, and restart after interrupted verification. The running ORION service held the ownership lock and GPU memory.

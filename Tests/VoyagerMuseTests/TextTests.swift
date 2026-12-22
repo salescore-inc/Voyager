@@ -113,4 +113,28 @@ extension TextTests {
             XCTAssertThrowsError(try parser.consume(" to=user<|message|>" + body))
         }
     }
+
+    func testImageLimitMatchesWorker() throws {
+        func request(_ count: Int) -> GenerationRequest {
+            .init(id: "turn", cancellationKey: "key", model: Prompt.model, messages: [], maxTokens: 64, conversationID: "chat",
+                  tokens: (0..<count).flatMap { _ in [200080, 200092, 200081] } + [10], images: Array(repeating: "/9g=", count: count))
+        }
+        try Prompt.validate(request(8))
+        XCTAssertThrowsError(try Prompt.validate(request(9)))
+    }
+
+    func testVerificationStopsBetweenChunks() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data(count: 9 << 20).write(to: file)
+        defer {
+            do { try FileManager.default.removeItem(at: file) }
+            catch { XCTFail("Fixture cleanup failed: \(error)") }
+        }
+        var checks = 0
+        XCTAssertThrowsError(try Assets.verify(file, digest: "") {
+            checks += 1
+            if checks == 2 { throw CancellationError() }
+        }) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(checks, 2)
+    }
 }
