@@ -244,7 +244,9 @@ package final class Driver {
                             guard reason == "length" || reason == "stop" else { throw Failure.protocolViolation }
                             finish = .lengthLimit
                         } else {
-                            finish = try parser.finish(reason: reason)
+                            let final = try parser.finish(reason: reason)
+                            try job.emit(final.text)
+                            finish = final.event
                         }
                         if job.request.tokens.isEmpty { terminal = finish }
                         else {

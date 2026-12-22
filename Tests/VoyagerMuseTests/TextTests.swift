@@ -35,7 +35,7 @@ final class TextTests: XCTestCase {
             let start = try parser.consume(String(full.prefix(index)))
             let end = try parser.consume(String(full.dropFirst(index)))
             XCTAssertEqual(start + end, "2 < 3です")
-            XCTAssertEqual(try parser.finish(reason: "stop"), .completed)
+            XCTAssertEqual(try parser.finish(reason: "stop").event, .completed)
         }
         var parser = RecipientParser()
         XCTAssertEqual(try full.map { try parser.consume(String($0)) }.joined(), "2 < 3です")
@@ -46,7 +46,7 @@ final class TextTests: XCTestCase {
         var parser = RecipientParser()
         XCTAssertEqual(try parser.consume(" to=self<|message|>private"), "")
         XCTAssertThrowsError(try parser.finish(reason: "stop"))
-        XCTAssertEqual(try parser.finish(reason: "length"), .lengthLimit)
+        XCTAssertEqual(try parser.finish(reason: "length").event, .lengthLimit)
         XCTAssertThrowsError(try parser.consume("<|eom|><|start|>assistant to=tool<|message|>payload"))
     }
 }
@@ -59,7 +59,7 @@ extension TextTests {
         for fragment in message {
             XCTAssertEqual(try parser.consume(String(fragment)), "")
         }
-        XCTAssertEqual(try parser.finish(reason: "stop"), .completed)
+        XCTAssertEqual(try parser.finish(reason: "stop").event, .completed)
         XCTAssertEqual(parser.call, body)
         var wrong = RecipientParser(tools: ["read"])
         XCTAssertThrowsError(try wrong.consume(message))
@@ -83,5 +83,34 @@ extension TextTests {
         XCTAssertEqual(parts.count, 3)
         XCTAssertEqual(parts.first?["ids"] as? [Int], [200000])
         XCTAssertEqual(parts.last?["ids"] as? [Int], [10])
+    }
+
+    func testLiteralMarkersSurviveEveryBoundary() throws {
+        for body in ["a <| b", "x <", "ends <|", "ends <|eo", "<|unknown|> text", "a < b <", "f <|| g"] {
+            let full = " to=self<|message|>why " + body + " then<|eom|><|start|>assistant to=user<|message|>" + body
+            for ending in ["", "<|eot|>"] {
+                let message = full + ending
+                for index in 0...message.count {
+                    var parser = RecipientParser()
+                    var text = try parser.consume(String(message.prefix(index)))
+                    text += try parser.consume(String(message.dropFirst(index)))
+                    let final = try parser.finish(reason: "stop")
+                    XCTAssertEqual(text + final.text, body)
+                    XCTAssertEqual(final.event, .completed)
+                }
+            }
+        }
+        let call = #"<atem:function_calls><atem:invoke name="write">let x = f <| y</atem:invoke></atem:function_calls>"#
+        var tool = RecipientParser(tools: ["write"])
+        XCTAssertEqual(try tool.consume(" to=write<|message|>" + call), "")
+        XCTAssertEqual(try tool.finish(reason: "stop").event, .completed)
+        XCTAssertEqual(tool.call, call)
+    }
+
+    func testMisplacedControlsAreRejected() throws {
+        for body in ["a<|start|>assistant to=self<|message|>secret", "a<|message|>b", "a<|eom|>"] {
+            var parser = RecipientParser()
+            XCTAssertThrowsError(try parser.consume(" to=user<|message|>" + body))
+        }
     }
 }

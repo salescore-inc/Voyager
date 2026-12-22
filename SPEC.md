@@ -76,7 +76,11 @@ Only the managed helper may replace an unexpectedly exited, previously qualified
 
 During qualification or replacement a live managed backend reports zero slots. Once supervision has terminated it reports unavailable instead of continuing to advertise a pending startup. The GUI observes changes over its existing lease and offers a manual restart after terminal failure. Diagnostics may log the failure category and stage, never prompts or output.
 
-A lease may warm the public prefix using one sampling token with no tools, images or forced recipient. Consume this token privately even on a normal stop. Require valid usage and a native stop or length terminal. No prefill counts as a user answer or renews a replacement. A rejected model response interrupts only its assignment and invalidates its private cache. It must not terminate the managed service.
+A lease may warm the public prefix using one sampling token with no tools, images or forced recipient. Consume this token privately even on a normal stop. Require valid usage and a native stop or length terminal. No prefill counts as a user answer or renews a replacement. A rejected model response interrupts only its assignment and invalidates its private cache. It must not terminate the service.
+
+## Message framing (V04)
+
+Only complete known control markers delimit messages. Preserve any other text, including `<|` and a trailing `<`, in its own channel. Reject a known control marker in an invalid position.
 
 ## Package boundary
 
