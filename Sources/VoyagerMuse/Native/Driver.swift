@@ -21,9 +21,13 @@ package final class Driver {
         let code: String?
 
         /// The client-visible reason for a refused operation. Native messages stay private.
-        var refusal: ServiceFailure? {
+        var refusal: Refusal? {
             guard error != nil else { return nil }
-            return code == "context_length_exceeded" ? .invalidRequest("context") : .interrupted
+            switch code {
+            case "context_length_exceeded": return .context
+            case "invalid_argument": return .invalidArgument
+            default: return .other
+            }
         }
 
         /// Rejects conflicting events on the same operation.
@@ -33,6 +37,11 @@ package final class Driver {
                   flags.compactMap({ $0 }).count + (token == nil ? 0 : 1) + (error == nil ? 0 : 1) == 1,
                   !flags.contains(false) else { throw Failure.protocolViolation }
         }
+    }
+
+    /// Whitelists native categories without exposing arbitrary worker strings.
+    private enum Refusal: String, Error {
+        case context, invalidArgument, other
     }
 
     private let launcher: Worker.Launcher
@@ -156,12 +165,25 @@ package final class Driver {
                     let terminal: GenerationEvent
                     do {
                         terminal = try generate(job)
-                    } catch let failure as ServiceFailure {
-                        // Only this request failed. Retire its native session before accepting another job.
+                    } catch {
+                        let reason: String
+                        let failure: ServiceFailure
+                        switch error {
+                        case let refusal as Refusal:
+                            reason = "native." + refusal.rawValue
+                            failure = refusal == .context ? .invalidRequest("context") : .interrupted
+                        case let rejection as RecipientParser.Rejection:
+                            reason = "reply." + rejection.rawValue
+                            failure = .interrupted
+                        case let delivery as ServiceFailure:
+                            reason = "service"
+                            failure = delivery
+                        default: throw error
+                        }
                         discard()
                         pool.reject(id, generation: job, failure: failure)
                         Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
-                            .error("Rejected request. Prefill: \(Self.isPrefill(request), privacy: .public)")
+                            .error("Rejected request operation=\(self.serial, privacy: .public) reason=\(reason, privacy: .public) prefill=\(Self.isPrefill(request), privacy: .public)")
                         return
                     }
                     pool.release(id, generation: job, result: terminal)

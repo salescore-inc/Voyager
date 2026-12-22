@@ -89,3 +89,5 @@ Stopping the service interrupts asset verification at the next 4 MiB chunk, so o
 ## Package boundary
 
 SwiftPM builds the standalone voyager command. Its serve, status, explicit Muse directory and chat operations use the public libraries. A host application supplies its own signed entry point and native resource directory through VoyagerMuse.Server. Consumers pin this repository by revision and must not compile CLI sources from a dependency checkout. Verify standalone status, invalid command rejection and client lifetime.
+
+Worker diagnostics must distinguish native refusal, invalid recipient framing, invalid tool envelopes and output delivery failure using fixed categories and the local operation number. Never log native messages, model output or client identifiers. DriverTests and TextTests verify isolation and classification.

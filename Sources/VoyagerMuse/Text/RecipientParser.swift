@@ -5,6 +5,12 @@ import VoyagerActors
 struct RecipientParser {
     /// The pinned model's framing vocabulary. Any other `<|` sequence is ordinary text.
     private static let controls = ["start", "message", "channel", "constrain", "end", "eom", "eot"].map { "<|\($0)|>" }
+    /// Content-free reasons for rejecting an otherwise routable response.
+    enum Rejection: String, Error {
+        case oversizedHeader, unknownRecipient, unexpectedControl, trailingData
+        case oversizedCall, invalidEnvelope, missingFinal
+    }
+
     private enum Phase { case header, hidden, visible, tool, ended }
     private let tools: Set<String>
     private var recipient = ""
@@ -18,14 +24,14 @@ struct RecipientParser {
     private var hasText = false
 
     /// Emits only unambiguous final-recipient text, retaining partial control markers.
-    mutating func consume(_ fragment: String) throws(ServiceFailure) -> String {
+    mutating func consume(_ fragment: String) throws(Rejection) -> String {
         pending += fragment
         var output = ""
         while !pending.isEmpty {
             switch phase {
             case .header:
                 guard let boundary = pending.range(of: "<|message|>") else {
-                    guard pending.utf8.count <= 132 else { throw .interrupted }
+                    guard pending.utf8.count <= 132 else { throw .oversizedHeader }
                     return output
                 }
                 switch pending[..<boundary.lowerBound] {
@@ -34,7 +40,7 @@ struct RecipientParser {
                 default:
                     let header = pending[..<boundary.lowerBound]
                     let name = String(header.dropFirst(4))
-                    guard header.hasPrefix(" to="), tools.contains(name) else { throw .interrupted }
+                    guard header.hasPrefix(" to="), tools.contains(name) else { throw .unknownRecipient }
                     recipient = name
                     phase = .tool
                 }
@@ -44,7 +50,7 @@ struct RecipientParser {
                 if Self.controls.contains(where: { pending.hasPrefix($0) }) {
                     let marker = phase == .hidden ? "<|eom|><|start|>assistant" : "<|eot|>"
                     guard pending.hasPrefix(marker) else {
-                        guard marker.hasPrefix(pending) else { throw .interrupted }
+                        guard marker.hasPrefix(pending) else { throw .unexpectedControl }
                         return output
                     }
                     pending.removeFirst(marker.count)
@@ -54,21 +60,21 @@ struct RecipientParser {
                     output += try body(pending[..<boundary])
                     pending.removeSubrange(..<boundary)
                 }
-            case .ended: throw .interrupted
+            case .ended: throw .trailingData
             }
         }
         return output
     }
 
     /// Routes body text to its channel and returns only the user-visible part.
-    private mutating func body(_ text: Substring) throws(ServiceFailure) -> String {
+    private mutating func body(_ text: Substring) throws(Rejection) -> String {
         switch phase {
         case .visible:
             hasText = true
             return String(text)
         case .tool:
             call += text
-            guard call.utf8.count <= 65536 else { throw .interrupted }
+            guard call.utf8.count <= 65536 else { throw .oversizedCall }
             return ""
         case .header, .hidden, .ended: return ""
         }
@@ -78,7 +84,7 @@ struct RecipientParser {
     ///
     /// A normal stop requires a final message. The native worker may strip the stop token.
     /// Control markers are atomic tokens, so an unfinished one at the end of the stream is text.
-    mutating func finish(reason: String) throws(ServiceFailure) -> (text: String, event: GenerationEvent) {
+    mutating func finish(reason: String) throws(Rejection) -> (text: String, event: GenerationEvent) {
         var text = ""
         if phase == .visible || phase == .tool, !pending.isEmpty, !Self.controls.contains(where: { pending.hasPrefix($0) }) {
             text = try body(pending[...])
@@ -87,18 +93,18 @@ struct RecipientParser {
         return (text, try terminal(reason: reason))
     }
 
-    private func terminal(reason: String) throws(ServiceFailure) -> GenerationEvent {
+    private func terminal(reason: String) throws(Rejection) -> GenerationEvent {
         if reason == "length" { return .lengthLimit }
         if !recipient.isEmpty {
             let body = call.trimmingCharacters(in: .whitespacesAndNewlines)
             guard reason == "stop", pending.isEmpty,
                   body.hasPrefix("<atem:function_calls>"), body.hasSuffix("</atem:function_calls>"),
                   body.dropFirst("<atem:function_calls>".count).drop(while: { $0.isWhitespace })
-                    .hasPrefix("<atem:invoke name=\"\(recipient)\">") else { throw .interrupted }
+                    .hasPrefix("<atem:invoke name=\"\(recipient)\">") else { throw .invalidEnvelope }
             return .completed
         }
         guard reason == "stop", hasText, pending.isEmpty, phase == .visible || phase == .ended else {
-            throw .interrupted
+            throw .missingFinal
         }
         return .completed
     }

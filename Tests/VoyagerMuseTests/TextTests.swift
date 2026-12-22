@@ -5,6 +5,17 @@ import VoyagerActors
 import XCTest
 
 final class TextTests: XCTestCase {
+    func testRejectsMalformedRepliesWithContentFreeReasons() {
+        var parser = RecipientParser()
+        XCTAssertThrowsError(try parser.consume(" to=secret<|message|>private")) {
+            XCTAssertEqual($0 as? RecipientParser.Rejection, .unknownRecipient)
+        }
+        var incomplete = RecipientParser()
+        XCTAssertThrowsError(try incomplete.finish(reason: "stop")) {
+            XCTAssertEqual($0 as? RecipientParser.Rejection, .missingFinal)
+        }
+    }
+
     /// Compares byte digests rendered with the pinned Jinja template and low reasoning.
     func testOfficialTemplate() throws {
         let cases: [([ChatMessage], String)] = [
