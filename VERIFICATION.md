@@ -203,4 +203,15 @@ SwiftPM Debug, Swift 6.4.3. DriverTests runs the real Driver and Pool against an
 | Image limit | Eight images are admitted and nine rejected. The limit comes from disassembling `prepare_muse_glimmer_prompt` in the pinned worker. The one-image branch belongs to `.ptn` models |
 | Local date | One instant yields different dates in UTC and Asia/Tokyo |
 
-**Not verified on Metal**: the error frame emitted by the real worker, eight images in one prompt, and restart after interrupted verification. The running ORION service held the ownership lock and GPU memory.
+### Metal follow-up · 2026-12-22
+
+Xcode 27.3 Debug, arm64, revision `bb486b5`, pinned Muse worker 0.1.0rc7, Metal INT4 text-vision and DFlash-2. The installed application released its service lock before the run. The native cancellation test and two one-off integration probes ran under XCTest. The probes used an isolated source checkout with unchanged production code.
+
+| Exercise | Observation |
+|---|---|
+| Send a truncated JPEG through the pool and real child | The native error had `request_id`, `error` and `code=invalid_argument`. The request returned `interrupted`. The same supervisor kept one slot, dropped the child and launched another child on demand. |
+| Follow the failure with eight blue JPEG segments | The same client received a complete answer of “Blue” with 549 prompt tokens. A separate nine-image request failed admission with `invalidRequest("input")`. |
+| Release the last managed lease during model verification | The open model descriptor showed 20,971,520 of 17,942,371,072 bytes read. The host returned in about 10 ms and removed its socket. This is one observation, not a latency guarantee. |
+| Reacquire the lock immediately after shutdown | `NativeTests.testNativeCancellationAndReuse` qualified the native worker, cancelled a streaming generation and received the exact expected reply on the next request. |
+
+The initial shutdown probe could not observe a file offset through `lsof`. The repeat checked the model device, inode and current offset directly before releasing the lease.
