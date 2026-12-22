@@ -22,7 +22,7 @@ flowchart LR
 
 ## 起動と終了
 
-ORION は同梱の `voyager serve --managed` を必要なときだけ起動し、接続上で利用登録（acquireLease）を行う。最後の登録が解除されると管理サービスも停止する。状態照会や登録前の接続は常駐に影響しない。初回登録、未登録の接続、CLI の状態照会は各10秒を上限とする。独立して起動するには `swift run voyager serve` を使う。別のターミナルで `swift run voyager status` を実行すると管理世代と推論ワーカー数を確認できる。管理ソケットは `~/.voyager/service.sock`。ORION 側で推論を移行するまでは、管理サービスへの接続でモデルを読み込まない。
+ORION は同梱の `voyager serve --managed` を必要なときだけ起動し、接続上で利用登録（acquireLease）を行う。最後の登録が解除されると管理サービスも停止する。状態照会や登録前の接続は常駐に影響しない。初回登録、未登録の接続、CLI の状態照会は各10秒を上限とする。独立して起動するには `swift run voyager serve` を使う。別のターミナルで `swift run voyager status` を実行すると管理世代と推論ワーカー数を確認できる。管理ソケットは `~/.voyager/service.sock`。ORION のヘルパーは同梱されたネイティブワーカーを使い、起動時にモデルを準備する。
 
 ## 単体版でMuseを試す
 
@@ -52,6 +52,8 @@ Ctrl-Cでクライアントを閉じると当該依頼を取り消す。サー�
 ORION と接続する場合は、会話ごとのセッションでテキスト、画像、ツール呼び出しを処理する。CLI の chat は単発のテキスト入力に対応する。
 
 ## Swift からの利用
+
+SwiftPM の依存先は `https://github.com/salescore-inc/Voyager.git`。クライアントには `VoyagerLink` と `VoyagerActors`、ネイティブワーカーを起動するホストには `VoyagerMuse` と `VoyagerLink` をリンクする。
 
 macOS 15 以降、Swift 6.4。呼び出し側は `VoyagerLink` と `VoyagerActors` を利用する。既存の待受ソケットに接続し、クロージャーの終了時に接続を閉じる。
 

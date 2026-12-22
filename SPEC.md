@@ -77,3 +77,7 @@ Only the managed helper may replace an unexpectedly exited, previously qualified
 During qualification or replacement a live managed backend reports zero slots. Once supervision has terminated it reports unavailable instead of continuing to advertise a pending startup. The GUI observes changes over its existing lease and offers a manual restart after terminal failure. Diagnostics may log the failure category and stage, never prompts or output.
 
 A lease may warm the public prefix using one sampling token with no tools, images or forced recipient. Consume this token privately even on a normal stop. Require valid usage and a native stop or length terminal. No prefill counts as a user answer or renews a replacement. A rejected model response interrupts only its assignment and invalidates its private cache. It must not terminate the managed service.
+
+## Package boundary
+
+SwiftPM builds the standalone voyager command. Its serve, status, explicit Muse directory and chat operations use the public libraries. A host application supplies its own signed entry point and native resource directory through VoyagerMuse.Server. Consumers pin this repository by revision and must not compile CLI sources from a dependency checkout. Verify standalone status, invalid command rejection and client lifetime.
