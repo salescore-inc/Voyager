@@ -5,6 +5,19 @@ import Foundation
 package final class WorkerProcess {
     package enum Failure: Error {
         case integrity(String), signature, capacity, incompatible, protocolViolation, deadline, exited
+
+        /// Drops associated payloads before reporting a lifecycle failure.
+        var category: String {
+            switch self {
+            case .integrity: "integrity"
+            case .signature: "signature"
+            case .capacity: "capacity"
+            case .incompatible: "incompatible"
+            case .protocolViolation: "protocolViolation"
+            case .deadline: "deadline"
+            case .exited: "exited"
+            }
+        }
     }
     private let diagnostic: String?
     private let input = Pipe()

@@ -1,7 +1,7 @@
 import Foundation
 import VoyagerActors
 @testable import VoyagerLink
-import VoyagerMuse
+@testable import VoyagerMuse
 import VoyagerRuntime
 import XCTest
 
@@ -13,9 +13,9 @@ final class NativeTests: XCTestCase {
         }
         let endpoint = try Endpoint.makeForCurrentUser()
         try await endpoint.withLockedDescriptor { lock in
-            let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
-            let session = pool.session(generation: "integration")
-            let driver = Task { await Driver.run(directory: URL(fileURLWithPath: path), lock: lock, pool: pool) }
+            let backend = LocalBackend(directory: URL(fileURLWithPath: path), managed: true)
+            let session = backend.session(generation: "integration")
+            let driver = Task { await backend.run(lock: lock) }
             defer {
                 driver.cancel()
                 await driver.value

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import VoyagerActors
 import VoyagerLink
 import VoyagerRuntime
@@ -9,19 +10,21 @@ struct LocalBackend: Backend {
     let managed: Bool
     private let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
 
-    /// Starts one native instance under the host lock.
+    /// Supplies the native factory and host-specific diagnostic sink to Runtime.
     func run(lock: Int32) async {
-        defer { if managed { pool.finishSupervision() } }
-        if managed {
-            let files = FileManager.default
-            let tokenizer = files.homeDirectoryForCurrentUser.appendingPathComponent(
-                ".cache/huggingface/hub/models--mlx-community--Muse-Glimmer-1.5-30B-MLX-4bit/snapshots/1ede117ae1ba2dc0b9fa8bc840bf5bd809d6b607")
-            while !["model.pte", "pos_embed.bin"].allSatisfy({ files.isReadableFile(atPath: Assets.checkpoint.appendingPathComponent($0).path) })
-                || !["tokenizer.json", "chat_template.jinja"].allSatisfy({ files.isReadableFile(atPath: tokenizer.appendingPathComponent($0).path) }) {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            }
+        let mode: WorkerSupervisor.Mode = managed ? .managed : .standalone(reportZeroOnExit: true)
+        let prepare = Driver.preparation { check in
+            let assets = try Assets(directory: directory, check: check)
+            return { try Child(assets: assets, lock: lock) }
         }
-        await Driver.run(directory: directory, lock: lock, pool: pool, managed: managed)
+        await WorkerSupervisor.run(pool: pool, mode: mode, ready: { !managed || Assets.downloaded },
+                                   report: Self.report, prepare: prepare)
+    }
+
+    private static func report(stage: String, reason: String) {
+        Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
+            .error("Worker stopped at \(stage, privacy: .public): \(reason, privacy: .public)")
+        FileHandle.standardError.write(Data("Muse offline: \(reason)\n".utf8))
     }
 
     /// Allocates a connection-scoped request owner.

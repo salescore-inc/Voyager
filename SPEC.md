@@ -147,3 +147,27 @@ request-local and ends before pool assignment. Never retry a generation.
 Verify both Metal adapters on 4096-square inputs, cut scans with intact end markers,
 EXIF rotations, a subsequent healthy request and existing message behavior.
 Check legacy client interoperability and the published limits over the local socket.
+
+## V20 · Shared worker supervision
+
+Both shipping adapters use one Runtime supervisor per backend under the borrowed
+host lock. Runtime owns the thread, stop signal, verification/launch sequence,
+qualification gate, slot and assignment loop, settlement, retirement, reaping and
+replacement policy. A driver owns native operations, verification rules, protocol
+checks, session isolation requirements and cancellation mechanics. It never owns
+a Pool or retries an assignment. Keep the public API and wire schema unchanged.
+
+* Verify and probe before publishing capacity. Withdraw before teardown on loss
+  or cancellation requiring a new worker. Reap before another launch or host return.
+* A request refusal leaves the slot usable. A private cache reset may discard
+  the child while preserving the qualified slot, with a new handshake before use.
+  A cancelled LFM decode requires fresh verification and probe. This planned
+  recycle consumes no fault allowance. A cancelled user never receives success.
+* Only an exit or deadline during qualified service allows managed replacement.
+  Permit one until a real, successfully settled response renews it. Never renew
+  on prefill, probe, refusal, cancellation or incomplete delivery. Stop on
+  qualification failure, protocol fault, shutdown, standalone loss or exhaustion.
+  Preserve terminal status behavior for existing clients.
+* Exercise both Metal workers under the host lock, including cancellation,
+  subsequent requests, images and shutdown. Check the loss policy, lifecycle
+  order, and absence of replay with deterministic failures and real processes.

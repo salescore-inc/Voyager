@@ -295,3 +295,22 @@ the updated CLI with a de1b687 LFM server. The original status has no capabiliti
 Legacy final-turn blue JPEG requests return blue in both directions. Both new
 servers reject a 629-byte input truncated 18 bytes after the start-of-scan marker
 and terminated with EOI, before processing the next legitimate request.
+
+## V20 · Shared worker supervision
+
+Apple M4 Max, 36 GiB, Debug, 2026-12-24. Repeat the V18–V19 Xcode run with
+`-only-testing:VoyagerRuntimeTests` added to both actions. The four suites cover
+the supervisor, its two production adapters and their shared vision path.
+All 37 tests passed with no skips. Public messages and socket transport are unchanged.
+
+| Suite | Evidence |
+|---|---|
+| VoyagerVisionTests (8) | Both Metal workers recognized large and rotated JPEGs and recovered after refusal. WorkerLossTests killed only a matching direct child after its first text event. Both requests ended with interruption and both PIDs disappeared. Managed Muse withdrew capacity, qualified a different PID, forgot the old request and answered a new one. Standalone LFM reported unavailable. |
+| VoyagerMuseTests (21) | Real managed cancellation followed by a complete reply. Scripted deadlines, refusals, malformed frames and stop during verification exercise the same supervisor. |
+| VoyagerLFMTests (5) | Real cancellation and fresh qualification, then length limit, context refusal and a correct answer to the capital of Japan. The DFlash2 probe accepted 17 of 45 draft tokens before and after cancellation. |
+| VoyagerRuntimeTests (3) | Scripted lifecycle traces check teardown order, failed qualification, no replay and the replacement budget. A late cancellation discards a private session and keeps an already drained stateless worker. |
+
+TLC checked WorkerReplacement with both configurations, reaching 18 managed
+and 9 standalone states without violations. The model covers ordering and
+bounded replacement. Process termination and inference were checked separately
+on hardware. The forced-loss test uses the real exclusive endpoint lock.

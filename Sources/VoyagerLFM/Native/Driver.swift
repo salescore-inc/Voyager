@@ -3,8 +3,9 @@ import VoyagerActors
 import VoyagerRuntime
 
 /// One private Metal process. Only a cancelled assignment permits a fresh instance.
-final class Driver {
+final class Driver: WorkerDriver {
     typealias Failure = WorkerProcess.Failure
+    private let check: () throws -> Void
     private let child: WorkerProcess
     private var serial = 0
 
@@ -31,45 +32,37 @@ final class Driver {
         }
     }
 
-    init(assets: Assets, lock: Int32) throws {
+    init(assets: Assets, lock: Int32, check: @escaping () throws -> Void) throws {
+        self.check = check
         child = try WorkerProcess(binary: assets.binary, arguments: assets.arguments, environment: [], lock: lock)
     }
 
-    /// Registers only after a private generation. Tear down on cancellation before serving another client.
-    func serve(pool: Pool, check: () throws -> Void) throws {
+    /// A real generation must prove native speculative decoding before admission.
+    func qualify() throws {
         let probe = [["role": "user", "content": "Count from one to ten in English."]]
-        guard try generate(messages: probe, limit: 64, job: nil, check: check) == .success(.completed) else {
+        guard try generate(messages: probe, limit: 64, job: nil) == .success(.completed) else {
             throw Failure.incompatible
         }
-        try check()
-        let slot = pool.register()
-        defer { pool.retire(slot) }
-        while true {
-            try check()
-            guard let job = pool.assignment(for: slot) else {
-                if try child.pollFrame(milliseconds: 5) != nil { throw Failure.protocolViolation }
-                continue
-            }
-            guard job.authorizeSend() else {
-                pool.release(slot, generation: job, result: .cancelled)
-                continue
-            }
-            let result = try autoreleasepool {
-                try generate(messages: Profile.messages(for: job.request), limit: job.request.maxTokens, job: job, check: check)
-            }
-            switch result {
-            case .success(.cancelled): return
-            case .success(let terminal):
-                pool.release(slot, generation: job, result: terminal)
-            case .failure(let failure):
-                pool.reject(slot, generation: job, failure: failure)
-            }
+    }
+
+    func pollIdle() throws {
+        if try child.pollFrame(milliseconds: 5) != nil { throw Failure.protocolViolation }
+    }
+
+    /// The native protocol has no cancellation acknowledgement once a request was sent.
+    func execute(_ job: Generation) throws -> WorkerOutcome {
+        guard job.authorizeSend() else { return .finished(.cancelled) }
+        let messages = Profile.messages(for: job.request)
+        let result = try generate(messages: messages, limit: job.request.maxTokens, job: job)
+        switch result {
+        case .success(.cancelled): return .recycleAfterCancellation
+        case .success(let terminal): return .finished(terminal)
+        case .failure(let failure): return .rejected(failure)
         }
     }
 
     /// Drains only the current operation. A request refusal is scoped to its assignment.
-    private func generate(messages: [[String: Any]], limit: Int, job: Generation?,
-                          check: () throws -> Void) throws -> Result<GenerationEvent, ServiceFailure> {
+    private func generate(messages: [[String: Any]], limit: Int, job: Generation?) throws -> Result<GenerationEvent, ServiceFailure> {
         serial += 1
         try child.send(["id": serial, "messages": messages, "limit": limit])
         let deadline = ContinuousClock.now + .seconds(90)

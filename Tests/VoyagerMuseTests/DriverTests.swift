@@ -10,7 +10,11 @@ final class DriverTests: XCTestCase {
 
     private func withDriver(managed: Bool, perform: (Pool) async throws -> Void) async throws {
         let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
-        let driver = Task { await Driver.run(pool: pool, managed: managed) { _ in { ScriptedWorker() } } }
+        let mode: WorkerSupervisor.Mode = managed ? .managed : .standalone(reportZeroOnExit: true)
+        let prepare = Driver.preparation { _ in { ScriptedWorker() } }
+        let driver = Task {
+            await WorkerSupervisor.run(pool: pool, mode: mode, report: { _, _ in }, prepare: prepare)
+        }
         defer {
             driver.cancel()
             await driver.value
@@ -21,7 +25,12 @@ final class DriverTests: XCTestCase {
 
     private func waitForWorkers(_ count: Int, in pool: Pool) async throws {
         let deadline = ContinuousClock.now + .seconds(10)
-        while try await pool.session(generation: "test").status().readyWorkers != count {
+        let session = pool.session(generation: "test")
+        while true {
+            do {
+                let status = try await session.status()
+                if status.readyWorkers == count { return }
+            } catch ServiceFailure.unavailable where count == 0 { return }
             guard ContinuousClock.now < deadline else { throw ServiceFailure.unavailable }
             try await Task.sleep(for: .milliseconds(2))
         }
@@ -135,7 +144,8 @@ final class DriverTests: XCTestCase {
         let interrupted = Mutex(false)
         await withTaskGroup { group in
             group.addTask {
-                await Driver.run(pool: Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare), managed: true) { check in
+                let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
+                let prepare = Driver.preparation { check in
                     started.continuation.finish()
                     let deadline = ContinuousClock.now + .seconds(10)
                     while ContinuousClock.now < deadline {
@@ -146,6 +156,7 @@ final class DriverTests: XCTestCase {
                     }
                     return { ScriptedWorker() }
                 }
+                await WorkerSupervisor.run(pool: pool, mode: .managed, report: { _, _ in }, prepare: prepare)
             }
             for await _ in started.stream {}
             group.cancelAll()

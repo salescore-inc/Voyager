@@ -1,11 +1,10 @@
 import Foundation
-import Synchronization
 import OSLog
 import VoyagerActors
 import VoyagerRuntime
 
 /// Owns the ordered wire protocol for one worker generation.
-package final class Driver {
+final class Driver: WorkerDriver {
     typealias Failure = Assets.Failure
 
     /// Decodes only routing fields. Diagnostics never receive native content.
@@ -44,94 +43,27 @@ package final class Driver {
         case context, invalidArgument, other
     }
 
-    private let launcher: Worker.Launcher
-    private var child: (any Worker)?
+    private let child: any Worker
+    private let checkStop: () throws -> Void
     private var scope: (lease: Generation.Lifetime, conversation: String)?
     private var session = ""
     private var serial = 0
-    private let stop: Stop
 
-    /// Confines native process I/O and model verification to a dedicated thread.
-    package static func run(directory: URL, lock: Int32, pool: Pool, managed: Bool = false) async {
-        await run(pool: pool, managed: managed) { check in
-            let assets = try Assets(directory: directory, check: check)
-            return { try Child(assets: assets, lock: lock) }
-        }
-    }
-
-    /// Supervises workers from the supplied source on a dedicated thread.
-    static func run(pool: Pool, managed: Bool, prepare: @escaping Worker.Preparation) async {
-        let stop = Stop()
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                Thread.detachNewThread {
-                    defer { continuation.resume() }
-                    var permitted = managed
-                    while !stop.flag.withLock({ $0 }) {
-                        let loss = serveNative(prepare: prepare, pool: pool, stop: stop, managed: managed)
-                        guard managed, let renewed = loss, permitted || renewed else { break }
-                        permitted = false
-                    }
-                }
+    /// Binds the verified worker source to the supervisor's stop signal.
+    static func preparation(_ prepare: @escaping Worker.Preparation) -> WorkerSupervisor.Preparation {
+        { check in
+            let launch = try prepare(check)
+            return {
+                let child = try launch()
+                return try Driver(child: child, check: check)
             }
-        } onCancel: {
-            stop.flag.withLock { $0 = true }
         }
     }
 
-    private var qualified = false
-    private var served = false
-
-    /// Nil stops supervision. A real completion renews the one-replacement allowance.
-    private static func serveNative(prepare: Worker.Preparation, pool: Pool, stop: Stop, managed: Bool) -> Bool? {
-        var loss: Bool?
-        var stage = "assets"
-        do {
-            try autoreleasepool {
-                let launcher = try prepare(stop.check)
-                try stop.check()
-                let driver = Driver(launcher: launcher, stop: stop)
-                defer { driver.discard() }
-                stage = "qualification"
-                defer { if driver.qualified { stage = "serving" } }
-                do { try driver.serve(pool) }
-                catch let failure as Failure where driver.qualified {
-                    switch failure {
-                    case .exited, .deadline: loss = driver.served
-                    default: break
-                    }
-                    throw failure
-                }
-            }
-        } catch is CancellationError where stop.flag.withLock({ $0 }) {
-            // Shutdown is not a worker failure.
-        } catch {
-            let reason = (error as? Failure).map { String(describing: $0) } ?? String(describing: type(of: error))
-            Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
-                .error("Worker stopped at \(stage, privacy: .public): \(reason, privacy: .public)")
-            FileHandle.standardError.write(Data("Muse offline: \(reason)\n".utf8))
-        }
-        return loss
-    }
-
-    private final class Stop: Sendable {
-        let flag = Mutex(false)
-
-        /// Throws once shutdown has been requested.
-        func check() throws {
-            guard !flag.withLock({ $0 }) else { throw CancellationError() }
-        }
-    }
-
-    private init(launcher: @escaping Worker.Launcher, stop: Stop) {
-        self.launcher = launcher
-        self.stop = stop
-    }
-
-    /// Requires the actual native DFlash and vision capability announcement.
-    private func launch() throws {
-        let child = try launcher()
+    /// Requires the actual native DFlash and vision capability announcement on every launch.
+    private init(child: any Worker, check: @escaping () throws -> Void) throws {
         self.child = child
+        self.checkStop = check
         let hello = try receive()
         guard hello.ready == true, hello.multiplexed == true, hello.max_named_sessions == 1,
               hello.max_inflight_requests == 1, hello.supports_image == true,
@@ -140,81 +72,72 @@ package final class Driver {
         }
     }
 
-    /// A named session close alone leaves process-wide prefix checkpoints alive.
-    private func discard() {
-        child = nil
-        session = ""
-        scope = nil
-    }
-
-    private func serve(_ pool: Pool) throws {
-        try launch()
+    /// Exercises a complete private generation and verifies its session close.
+    func qualify() throws {
         let probe = Generation(GenerationRequest(id: "probe", cancellationKey: "private", model: Prompt.model,
                                                 messages: [.user("「確認完了」とだけ返答してください。")], maxTokens: 128))
         guard try generate(probe) == .completed else { throw Failure.incompatible }
         try sessionOperation("close", session: session)
         session = ""
-        qualified = true
-        let id = pool.register()
-        defer { pool.retire(id) }
-        while !stop.flag.withLock({ $0 }) {
-            try autoreleasepool {
-                if scope?.lease.ended == true { discard() }
-                if let job = pool.assignment(for: id) {
-                    let request = job.request
-                    if let scope, scope.lease !== job.lifetime || (scope.conversation != (request.conversationID.isEmpty ? "standalone" : request.conversationID) && !scope.conversation.isEmpty) ||
-                        !request.images.isEmpty { discard() }
-                    if child == nil { try launch() }
-                    let terminal: GenerationEvent
-                    do {
-                        terminal = try generate(job)
-                    } catch {
-                        let reason: String
-                        let failure: ServiceFailure
-                        switch error {
-                        case let refusal as Refusal:
-                            reason = "native." + refusal.rawValue
-                            failure = refusal == .context ? .invalidRequest("context") : .interrupted
-                        case let rejection as RecipientParser.Rejection:
-                            reason = "reply." + rejection.rawValue
-                            failure = .interrupted
-                        case let delivery as ServiceFailure:
-                            reason = "service"
-                            failure = delivery
-                        default: throw error
-                        }
-                        discard()
-                        pool.reject(id, generation: job, failure: failure)
-                        Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
-                            .error("Rejected request operation=\(self.serial, privacy: .public) reason=\(reason, privacy: .public) prefill=\(Self.isPrefill(request), privacy: .public)")
-                        return
-                    }
-                    pool.release(id, generation: job, result: terminal)
-                    let complete: Bool
-                    switch terminal {
-                    case .completed: complete = true
-                    case .result(let result): complete = !result.truncated
-                    default: complete = false
-                    }
-                    if complete && !job.cancelled && !job.lifetime.ended && request.conversationID != "startup" {
-                        served = true
-                    }
-                    if Self.isPrefill(request), !job.cancelled, !job.lifetime.ended {
-                        // Only this lease may adopt its own public prefill on the first real turn.
-                        scope = (job.lifetime, "")
-                    } else if complete && !job.cancelled && !job.lifetime.ended && request.images.isEmpty {
-                        scope = (job.lifetime, request.conversationID.isEmpty ? "standalone" : request.conversationID)
-                    } else { discard() }
-                } else if let child {
-                    if try child.pollFrame(milliseconds: 100) != nil { throw Failure.protocolViolation }
-                } else { Thread.sleep(forTimeInterval: 0.05) }
+    }
+
+    /// Native prefix checkpoints outlive named sessions. Fence lease and image boundaries.
+    func canReuse(for job: Generation?) -> Bool {
+        guard let scope else { return true }
+        guard !scope.lease.ended else { return false }
+        guard let job else { return true }
+        let request = job.request
+        let conversation = request.conversationID.isEmpty ? "standalone" : request.conversationID
+        return scope.lease === job.lifetime && request.images.isEmpty
+            && (scope.conversation.isEmpty || scope.conversation == conversation)
+    }
+
+    func pollIdle() throws {
+        if try child.pollFrame(milliseconds: 100) != nil { throw Failure.protocolViolation }
+    }
+
+    /// Maps native refusals to a single request while propagating worker faults.
+    func execute(_ job: Generation) throws -> WorkerOutcome {
+        let request = job.request
+        let terminal: GenerationEvent
+        do {
+            terminal = try generate(job)
+        } catch {
+            let reason: String
+            let failure: ServiceFailure
+            switch error {
+            case let refusal as Refusal:
+                reason = "native." + refusal.rawValue
+                failure = refusal == .context ? .invalidRequest("context") : .interrupted
+            case let rejection as RecipientParser.Rejection:
+                reason = "reply." + rejection.rawValue
+                failure = .interrupted
+            case let delivery as ServiceFailure:
+                reason = "service"
+                failure = delivery
+            default: throw error
             }
+            Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
+                .error("Rejected request operation=\(self.serial, privacy: .public) reason=\(reason, privacy: .public) prefill=\(Self.isPrefill(request), privacy: .public)")
+            return .rejected(failure, retain: false)
         }
+        let complete: Bool
+        switch terminal {
+        case .completed: complete = true
+        case .result(let result): complete = !result.truncated
+        default: complete = false
+        }
+        let prefill = Self.isPrefill(request)
+        let retain = !job.cancelled && !job.lifetime.ended && request.images.isEmpty && (prefill || complete)
+        if retain {
+            let conversation = request.conversationID.isEmpty ? "standalone" : request.conversationID
+            scope = (job.lifetime, prefill ? "" : conversation)
+        }
+        return .finished(terminal, retention: retain ? .session : .discard, user: request.conversationID != "startup")
     }
 
     /// Sends the entire authoritative prompt. Native token comparison selects reusable KV.
     private func generate(_ job: Generation) throws -> GenerationEvent {
-        guard let child else { throw Failure.exited }
         if job.cancelled { return .cancelled }
         if session.isEmpty {
             session = UUID().uuidString
@@ -234,7 +157,6 @@ package final class Driver {
 
     /// Requires an acknowledgement of the exact session transition.
     private func sessionOperation(_ operation: String, session: String) throws {
-        guard let child else { throw Failure.exited }
         serial += 1
         try child.send(["op": operation, "request_id": serial, "session_id": session])
         let response = try receive()
@@ -253,7 +175,6 @@ package final class Driver {
 
     /// Drains control and generation independently, regardless of arrival order.
     private func drain(_ job: Generation, operation: Int) throws -> GenerationEvent {
-        guard let child else { throw Failure.exited }
         let prefill = Self.isPrefill(job.request)
         var parser = RecipientParser(tools: job.request.tools)
         let recipient = Prompt.recipient(for: job.request)
@@ -321,10 +242,9 @@ package final class Driver {
 
     /// Bounds native silence without blocking management RPCs.
     private func receive(check: () throws -> Void = {}) throws -> Frame {
-        guard let child else { throw Failure.exited }
         let deadline = ContinuousClock.now + .seconds(120)
         while ContinuousClock.now < deadline {
-            try stop.check()
+            try checkStop()
             try check()
             if let data = try child.pollFrame(milliseconds: 50) {
                 return try JSONDecoder().decode(Frame.self, from: data)

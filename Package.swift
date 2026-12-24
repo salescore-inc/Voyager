@@ -20,6 +20,7 @@ let package = Package(
         .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink", "VoyagerMuse", "VoyagerLFM", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerRuntime", dependencies: ["VoyagerActors", .product(name: "JPEG", package: "jpeg")]),
         .target(name: "VoyagerLFM", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
+        .testTarget(name: "VoyagerRuntimeTests", dependencies: ["VoyagerRuntime", "VoyagerActors"]),
         .testTarget(name: "VoyagerLFMTests", dependencies: ["VoyagerLFM", "VoyagerLink", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerMuse", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
         .testTarget(name: "VoyagerMuseTests", dependencies: ["VoyagerMuse", "VoyagerRuntime", "VoyagerActors", "VoyagerLink"]),

@@ -313,11 +313,11 @@ The same backend serves the standalone CLI. The host lock outlives the native pr
 | Worker | One session, 16384 total tokens, four prefix entries at 512-token intervals. Native token comparison bounds reuse to the matching prefix. | Native continuation and edits |
 | Parser | Private, user or declared tool recipient → bounded response. Only known control markers delimit messages. A rejected response retires the native session, not the slot. | Fragmentation, literal markers, tools and cancellation tests |
 
-The managed driver thread owns one worker lifetime at a time. Pipe EOF or a native I/O deadline withdraws the slot. Both consume the same bounded replacement allowance. Release the old child and its session before validating fresh assets. A successful user generation renews the replacement allowance. The pool retains the client lease but never retains a failed job or its KV.
+The Runtime supervisor owns one worker lifetime at a time. Pipe EOF or a native I/O deadline withdraws the slot. Both consume the same bounded replacement allowance. Release the old child and its session before validating fresh assets. A successful user generation renews the replacement allowance. The pool retains the client lease but never retains a failed job or its KV.
 
-Driver owns the wire protocol and depends on the Worker contract. Assets verifies the pinned files and Child implements Worker over pipes. Tests substitute a scripted Worker at this boundary, so production has no alternate path.
+The Muse driver owns the wire protocol and depends on the Worker contract. Assets verifies the pinned files and Child implements Worker over pipes. Tests substitute a scripted Worker at this boundary, so production has no alternate path.
 
-| Native observation | Driver decision | Slot |
+| Native observation | Runtime action after driver classification | Slot |
 |---|---|---|
 | Error for the active generation, or its session open | Fail that request, retire the child, relaunch on the next request | Kept |
 | Rejected or oversized model response | Same | Kept |
@@ -330,8 +330,8 @@ Driver owns the wire protocol and depends on the Worker contract. Assets verifie
 
 Client → leased Service → Pool → LFM driver → inherited-lock JSONL child → local llama.cpp
 server_context. No network listener in the child. The child owns Metal, template, tokenizer,
-image decoding, generation and draft counters. The Swift driver owns admission, monotonically
-increasing operation IDs, qualification and cancellation. Model selection is explicit at startup.
+image decoding, generation and draft counters. Runtime owns admission. The Swift driver owns monotonically
+increasing operation IDs, native qualification checks and cancellation mechanics. Model selection is explicit at startup.
 
 | Phase | Boundary | Exit |
 |---|---|---|
@@ -384,3 +384,24 @@ synthesize missing pixels on its own, so it only applies the display transform
 and scaling after validation. Never use an embedded preview. Muse uses a
 1,024-pixel long edge to bound work within the existing generation deadline.
 LFM uses 1,280 pixels. Neither limit increases the public upload envelope.
+
+### V20 · One supervisor per local backend
+
+Host lock → LocalBackend → Runtime supervisor → prepared driver factory → native child.
+Pool assigns one Generation per slot. Only Runtime can publish, settle or retire it.
+
+| Transition | Runtime decision | Driver contract |
+|---|---|---|
+| Waiting → verifying → probing | Check cancellation and publish only on probe success | Resolve assets, verify in chunks, launch, prove native capabilities |
+| Serving → serving | Settle one result or refusal, respect first terminal | Encode, authorize at send, drain and classify native frames |
+| Private reset | Drop the child before the next send, keep the slot and verified factory | Identify incompatible lease, expired session, image or unsafe output |
+| Cancelled decode without native drain | Retire, reap, repeat verification and probe | Report that cancellation requires a fresh worker |
+| Loss | Retire, interrupt, reap, apply V20 replacement budget | Throw transport failure or protocol violation |
+| Shutdown | Signal stop, await thread exit, then return the descriptor | Observe stop during verification and native polls |
+
+The synchronous driver and child stay on one dedicated thread. A mutex protects
+only the stop bit. Never hold it across I/O. Use a per-iteration autorelease pool.
+No process crosses an attempt boundary. Native I/O bounds and managed asset
+waiting remain unchanged. At final exit, managed Muse and LFM report unavailable.
+Standalone Muse preserves its observable zero-slot status. Management leases,
+cache matching, backend-specific trust and memory budgets keep their owners.

@@ -45,22 +45,24 @@ package final class Pool: Sendable {
     }
 
     /// Makes the slot reusable after close, then wakes the terminal reader.
-    package func release(_ id: UUID, generation: Generation, result: GenerationEvent) {
+    /// Returns whether this terminal won against cancellation and disconnect.
+    @discardableResult
+    package func release(_ id: UUID, generation: Generation, result: GenerationEvent) -> Bool {
         finish(id, generation: generation, outcome: .success(result))
     }
 
     /// Keeps a healthy supervisor available after an invalid recipient or oversized response.
     package func reject(_ id: UUID, generation: Generation, failure: ServiceFailure) {
-        finish(id, generation: generation, outcome: .failure(failure))
+        _ = finish(id, generation: generation, outcome: .failure(failure))
     }
 
-    private func finish(_ id: UUID, generation: Generation, outcome: Result<GenerationEvent, ServiceFailure>) {
+    private func finish(_ id: UUID, generation: Generation, outcome: Result<GenerationEvent, ServiceFailure>) -> Bool {
         let owned = slots.withLock { slots in
             guard slots[id]?.active === generation else { return false }
             slots[id]?.active = nil
             return true
         }
-        if owned { generation.finish(outcome) }
+        return owned && generation.finish(outcome)
     }
 
     /// Creates isolated connection state for the host.

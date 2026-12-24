@@ -164,5 +164,7 @@ try await Connection.withService(at: path) { service in
 
 - **接続**　CLI と Swift クライアントは `~/.voyager/service.sock` に接続します。`serve` と `serve --managed` は管理機能だけを起動します。推論には `serve` に `--muse`、`--lfm3`、`--lfm3-vl` のいずれかとワーカーのディレクトリを指定します。ワーカーの準備が整うまで、生成要求には `unavailable` が返ります。
 - **同時実行**　各ワーカーは同時に 1 件を生成します。別の接続からの同時要求には `overloaded`、同じ接続で前の要求が終了する前に生成を開始すると `conflict` を返します。
+- **ワーカーの復旧**　生成中にワーカーが停止すると、その要求には `interrupted` を返します。送信済みの要求は再送しません。単体起動ではサーバーを起動し直してください。管理モードの Muse では、稼働確認後の異常終了や通信期限超過に限り、次の正常な回答までに 1 回だけワーカーを再起動します。
+- **生成の取消**　取消が確定しても、次の要求を受け付けるまでに時間がかかる場合があります。Muse は取消処理の終了を確認し、LFM3 は送信済みの生成を止めた後にワーカーを再起動して動作を確認します。
 - **Muse の画像とツール**　`VoyagerMuse` の [TokenRequest](Sources/VoyagerMuse/Text/TokenRequest.swift) を `service.begin(tokens:)` に渡すと、会話 ID とともに最大 8 枚の JPEG とツール名を指定できます。従来の `GenerationRequest.tokens` も利用できます。[GenerationResult](Sources/VoyagerActors/Messages/GenerationResult.swift) に含まれるツール呼び出しの検証、承認、実行はクライアントが担当します。
 - **ホストへの組み込み**　Swift から Muse ワーカーを起動するには [VoyagerMuse.Server](Sources/VoyagerMuse/Native/Server.swift) を使います。独自のバックエンドは [InferenceSession](Sources/VoyagerActors/Service/InferenceSession.swift) を実装し、[Connection.serve(on:session:)](Sources/VoyagerLink/Connection/Connection.swift) に渡します。
