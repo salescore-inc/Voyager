@@ -6,14 +6,18 @@ import VoyagerActors
 public enum Profile: String, Sendable, CaseIterable {
     case vision = "lfm3-vl-2b"
 
+    /// LFM uses a bounded native vision input with a separate context budget.
+    var capabilities: ModelCapabilities {
+        ModelCapabilities(model: rawValue, contextTokens: 8192, maximumOutputTokens: 1024)
+    }
+
     /// Checks the transcript before the pool reserves its slot.
-    func validate(_ request: GenerationRequest) throws(ServiceFailure) {
+    func prepare(_ request: GenerationRequest) throws(ServiceFailure) -> GenerationRequest {
         guard request.model == rawValue else { throw .invalidRequest("model") }
-        guard (1...1024).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
+        guard (1...capabilities.maximumOutputTokens).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
         guard request.tokens.isEmpty, request.tools.isEmpty, request.recipient.isEmpty,
               request.conversationID.utf8.count <= 1024, (1...256).contains(request.messages.count)
         else { throw .invalidRequest("input") }
-        try MessageImage.validate(request.images)
         var userTurn = true
         var bytes = 0
         for (index, message) in request.messages.enumerated() {
@@ -30,16 +34,17 @@ public enum Profile: String, Sendable, CaseIterable {
                   !text.contains("<|"), !text.contains("<__media_") else { throw .invalidRequest("messages") }
         }
         guard !userTurn else { throw .invalidRequest("messages") }
+        return try MessageImage(maximumEdge: 1280).prepare(request, for: capabilities)
     }
 
-    /// Maps the validated transcript to the embedded template, with one optional final-turn JPEG.
+    /// Maps the validated transcript to the embedded template, with one optional turn-bound JPEG.
     static func messages(for request: GenerationRequest) -> [[String: Any]] {
         request.messages.enumerated().map { index, message in
             switch message {
             case .system(let text): return ["role": "system", "content": text]
             case .assistant(let text): return ["role": "assistant", "content": text]
             case .user(let text):
-                guard index == request.messages.count - 1, let image = request.images.first else {
+                guard index == (request.imageMessageIndex ?? request.messages.count - 1), let image = request.images.first else {
                     return ["role": "user", "content": text]
                 }
                 let parts: [[String: Any]] = [

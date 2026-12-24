@@ -12,7 +12,7 @@ struct LocalBackend: Backend {
 
     init(directory: URL, profile: Profile) {
         self.directory = directory
-        pool = Pool { request throws(ServiceFailure) in try profile.validate(request) }
+        pool = Pool(capabilities: profile.capabilities, prepare: profile.prepare)
     }
 
     func session(generation: String) -> any InferenceSession {

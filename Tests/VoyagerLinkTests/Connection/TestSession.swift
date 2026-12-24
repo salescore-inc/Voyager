@@ -10,12 +10,22 @@ actor TestSession: InferenceSession {
     private(set) var stopped = false
 
     func status() -> ServiceStatus {
-        ServiceStatus(generation: String(getpid()), readyWorkers: 1, queuedRequests: waiting == nil ? 0 : 1)
+        let profile = ModelCapabilities(model: "fixture", contextTokens: 2048, maximumOutputTokens: 256,
+            maximumImages: 1, maximumImageBytes: 256, maximumImagePixels: 64, maximumImageDimension: 8,
+            supportsImagePlacement: true, maximumTokenInputImages: 0, supportsTokenTools: false)
+        return ServiceStatus(generation: String(getpid()), readyWorkers: 1,
+                             queuedRequests: waiting == nil ? 0 : 1, capabilities: profile)
     }
 
     func begin(_ request: GenerationRequest) throws(ServiceFailure) {
         guard self.request == nil else { throw .conflict }
-        guard request.model == "fixture", request.messages.count == 1 else { throw .invalidRequest("messages") }
+        guard request.model == "fixture" else { throw .invalidRequest("model") }
+        if request.id == "history" {
+            guard request.imageMessageIndex == 0, request.messages.count == 3, request.images == ["AQI="]
+            else { throw .invalidRequest("imageMessageIndex") }
+        } else {
+            guard request.messages.count == 1, request.imageMessageIndex == nil else { throw .invalidRequest("messages") }
+        }
         self.request = request
     }
 

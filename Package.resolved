@@ -1,6 +1,15 @@
 {
-  "originHash" : "b96dfe126568f37f521fb6e8dc33dcd9490f157f6913441d62b971368034eef4",
+  "originHash" : "d35b86be19e836038ad28b1e08b60bdd1310f45b53ecc141a594c64ae7d4ddb0",
   "pins" : [
+    {
+      "identity" : "jpeg",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tayloraswift/jpeg.git",
+      "state" : {
+        "revision" : "07c12729a5650a56e1f54b9841cb7eb68449440a",
+        "version" : "2.1.0"
+      }
+    },
     {
       "identity" : "swift-actor-runtime",
       "kind" : "remoteSourceControl",

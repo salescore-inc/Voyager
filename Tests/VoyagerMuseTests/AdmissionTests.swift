@@ -8,7 +8,7 @@ import XCTest
 /// Exercises the host's inference gate and connection cleanup over the real UDS transport.
 final class AdmissionTests: XCTestCase {
     private struct Fixture: Backend {
-        let pool = Pool(validate: Prompt.validate)
+        let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
         func run(lock: Int32) async {}
         func session(generation: String) -> any InferenceSession { pool.session(generation: generation) }
     }
@@ -37,6 +37,16 @@ final class AdmissionTests: XCTestCase {
             XCTAssertNil(backend.pool.assignment(for: id))
             let registered = try await service.acquireLease()
             XCTAssertEqual(registered.readyWorkers, 1)
+            XCTAssertEqual(registered.capabilities, Prompt.capabilities)
+            let tokenInput = TokenRequest(id: "token", cancellationKey: "key", conversationID: "thread",
+                                          tokens: [42], maxTokens: 16, tools: ["lookup"], recipient: "lookup")
+            try await service.begin(tokens: tokenInput)
+            let native = try XCTUnwrap(backend.pool.assignment(for: id))
+            XCTAssertEqual(native.request.tokens, [42])
+            XCTAssertEqual(native.request.recipient, "lookup")
+            backend.pool.release(id, generation: native, result: .completed)
+            let end = try await service.next(tokenInput.id)
+            XCTAssertEqual(end, .completed)
             try await service.begin(request)
             let job = try XCTUnwrap(backend.pool.assignment(for: id))
             XCTAssertTrue(job.authorizeSend())

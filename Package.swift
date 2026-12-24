@@ -12,12 +12,13 @@ let package = Package(
         .library(name: "VoyagerActors", targets: ["VoyagerActors"])
     ],
     dependencies: [
+        .package(url: "https://github.com/tayloraswift/jpeg.git", exact: "2.1.0"),
         .package(url: "https://github.com/1amageek/swift-actor-system.git", exact: "0.3.0"),
         .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1")
     ],
     targets: [
         .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink", "VoyagerMuse", "VoyagerLFM", "VoyagerActors", "VoyagerRuntime"]),
-        .target(name: "VoyagerRuntime", dependencies: ["VoyagerActors"]),
+        .target(name: "VoyagerRuntime", dependencies: ["VoyagerActors", .product(name: "JPEG", package: "jpeg")]),
         .target(name: "VoyagerLFM", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
         .testTarget(name: "VoyagerLFMTests", dependencies: ["VoyagerLFM", "VoyagerLink", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerMuse", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),

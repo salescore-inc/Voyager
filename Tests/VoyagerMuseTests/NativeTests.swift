@@ -13,7 +13,7 @@ final class NativeTests: XCTestCase {
         }
         let endpoint = try Endpoint.makeForCurrentUser()
         try await endpoint.withLockedDescriptor { lock in
-            let pool = Pool(validate: Prompt.validate)
+            let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
             let session = pool.session(generation: "integration")
             let driver = Task { await Driver.run(directory: URL(fileURLWithPath: path), lock: lock, pool: pool) }
             defer {

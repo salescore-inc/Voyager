@@ -35,7 +35,7 @@ final class TextTests: XCTestCase {
         let cases: [[ChatMessage]] = [[], [.assistant("x")], [.user("x"), .system("y")], [.user(" ")],
                                       [.user("a\0b")], [.user(String(repeating: "文", count: 2600))]]
         for messages in cases {
-            XCTAssertThrowsError(try Prompt.validate(.init(id: "a", cancellationKey: "b", model: Prompt.model,
+            XCTAssertThrowsError(try Prompt.prepare(.init(id: "a", cancellationKey: "b", model: Prompt.model,
                                                            messages: messages, maxTokens: 512)))
         }
     }
@@ -80,23 +80,6 @@ extension TextTests {
         XCTAssertThrowsError(try mismatched.finish(reason: "stop"))
     }
 
-    func testImageBindings() throws {
-        func request(_ ids: [Int], images: [String]) -> GenerationRequest {
-            .init(id: "turn", cancellationKey: "key", model: Prompt.model, messages: [], maxTokens: 64,
-                  conversationID: "chat", tokens: ids, images: images)
-        }
-        let ids = [200000, 200080, 200092, 200092, 200081, 10]
-        XCTAssertThrowsError(try Prompt.validate(request(ids, images: [])))
-        XCTAssertThrowsError(try Prompt.validate(request([1, 2], images: ["/9g="])))
-        XCTAssertThrowsError(try Prompt.validate(request(ids, images: ["bad"])))
-        let checked = request(ids, images: ["/9g="])
-        try Prompt.validate(checked)
-        let parts = try Prompt.segments(checked)
-        XCTAssertEqual(parts.count, 3)
-        XCTAssertEqual(parts.first?["ids"] as? [Int], [200000])
-        XCTAssertEqual(parts.last?["ids"] as? [Int], [10])
-    }
-
     func testLiteralMarkersSurviveEveryBoundary() throws {
         for body in ["a <| b", "x <", "ends <|", "ends <|eo", "<|unknown|> text", "a < b <", "f <|| g"] {
             let full = " to=self<|message|>why " + body + " then<|eom|><|start|>assistant to=user<|message|>" + body
@@ -124,15 +107,6 @@ extension TextTests {
             var parser = RecipientParser()
             XCTAssertThrowsError(try parser.consume(" to=user<|message|>" + body))
         }
-    }
-
-    func testImageLimitMatchesWorker() throws {
-        func request(_ count: Int) -> GenerationRequest {
-            .init(id: "turn", cancellationKey: "key", model: Prompt.model, messages: [], maxTokens: 64, conversationID: "chat",
-                  tokens: (0..<count).flatMap { _ in [200080, 200092, 200081] } + [10], images: Array(repeating: "/9g=", count: count))
-        }
-        try Prompt.validate(request(8))
-        XCTAssertThrowsError(try Prompt.validate(request(9)))
     }
 
     func testDateFollowsTimeZone() throws {

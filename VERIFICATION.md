@@ -274,3 +274,24 @@ timeout 180 swift test --filter VoyagerLinkTests
 ```
 
 Final results on M4 Max: 3 shared vision tests, 23 Muse tests, 5 LFM tests and 4 link tests passed. No tests were skipped.
+
+## V18–V19 · Typed requests, image admission and compatibility
+
+On Apple M4 Max, build the three model suites with the V17 Xcode command above.
+Use the same derived data path for build-for-testing and test-without-building.
+Keep the native directories set for both invocations. Run the link suite separately
+with SwiftPM for its cross-process test host.
+
+| Scope | Evidence |
+|---|---|
+| Shared vision | 7 passed. Both Metal adapters answer red for a 4,096 × 4,096 JPEG, blue for the left side of an EXIF 3 red-left/blue-right JPEG, and blue after a cut scan is refused at begin. A later question about an earlier image also returns blue. |
+| Muse | 21 passed, including cancellation and recovery, token tools through the leased endpoint, parser and worker lifecycle. Image binding and the eight-image boundary now run in the shared suite with real JPEG data. |
+| LFM | 5 passed, including the native Metal profile, corrupt runtime and input restrictions. |
+| Link | 4 passed, including cross-process capability discovery, attachment index zero, cancellation and disconnect. |
+| Pool model | TLC explored 124 distinct states for the existing single-slot, two-request model without violations. This checks admission and ownership, not image contents. |
+
+No tests skipped. Also compare the CLI from de1b687 with the updated server and
+the updated CLI with a de1b687 LFM server. The original status has no capabilities.
+Legacy final-turn blue JPEG requests return blue in both directions. Both new
+servers reject a 629-byte input truncated 18 bytes after the start-of-scan marker
+and terminated with EOI, before processing the next legitimate request.

@@ -18,10 +18,23 @@ public struct GenerationRequest: Codable, Sendable {
     public let tools: [String]
     public let recipient: String
 
+    /// Zero-based user message owning the JPEG. Nil preserves final-turn binding.
+    public let imageMessageIndex: Int?
+
     /// Creates a transcript or an already templated request.
     public init(id: String, cancellationKey: String, model: String, messages: [ChatMessage], maxTokens: Int,
                 conversationID: String = "", tokens: [Int] = [], images: [String] = [],
                 tools: [String] = [], recipient: String = "") {
+        self.init(id: id, cancellationKey: cancellationKey, model: model, messages: messages,
+                  maxTokens: maxTokens, conversationID: conversationID, tokens: tokens, images: images,
+                  tools: tools, recipient: recipient, imageMessageIndex: nil)
+    }
+
+    /// Explicit placement is reserved for peers advertising the extension.
+    package init(id: String, cancellationKey: String, model: String, messages: [ChatMessage], maxTokens: Int,
+                 conversationID: String = "", tokens: [Int] = [], images: [String] = [],
+                 tools: [String] = [], recipient: String = "", imageMessageIndex: Int?) {
+        self.imageMessageIndex = imageMessageIndex
         self.conversationID = conversationID
         self.tokens = tokens
         self.images = images

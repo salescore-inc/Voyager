@@ -109,7 +109,7 @@ integrity failures and model mismatch. Tree performance parity is outside this p
 ## V17 · Common image recognition
 
 Every supported model must accept the same GenerationRequest with a valid transcript
-and a single base64 JPEG in images. Attach it to the final user turn. No client rendering,
+and a single base64 JPEG in images. Default to the final user turn. No client rendering,
 tokens, explicit recipient or conversation ID is required. Preserve text-only messages,
 the Muse pretokenized interface with up to eight images, and existing terminal semantics.
 Enforce the same image envelope before admission (3 MiB decoded, up to 8,192 pixels
@@ -120,3 +120,30 @@ Both CLI selectors and default chat must accept --image JPEG. Model admission re
 a real Metal test using identical text with two different images, correct distinct
 answers, and normal completion for both. Verify refusal, recovery, and text-only
 regressions. Model capability declarations alone do not qualify a model.
+
+## V18 · Typed requests and capability discovery
+
+Keep the v1 Service methods, request initializer, message cases, terminal events and
+field IDs. Add optional fields using the compatible actor schema evolution rules.
+A client may submit chat turns containing text and one JPEG on any user turn.
+Legacy messages + images bind to the final question. A historical attachment must
+fail before submission to a peer that does not advertise placement support.
+The separate Muse token facade requires a conversation, tokens and a token budget.
+The legacy wire DTO continues to carry tokens and tool routing for existing clients.
+
+Status and lease acquisition report the configured model, context, output and media
+limits and advanced input capabilities independently of ready capacity. A legacy or
+management-only status without metadata means unknown. A client cannot switch the
+running backend by changing the requested model.
+
+## V19 · Image admission
+
+Validate JPEG dimensions and byte limits before decoding, and check complete scan
+data before worker assignment. Reject damaged inputs with invalidRequest("image").
+Use the displayed orientation, including reflections. Preserve aspect ratio within
+the backend's inference budget. Apply this to legacy, typed and token attachments.
+Keep up to eight token-bound images and their order. Preparation is synchronous,
+request-local and ends before pool assignment. Never retry a generation.
+Verify both Metal adapters on 4096-square inputs, cut scans with intact end markers,
+EXIF rotations, a subsequent healthy request and existing message behavior.
+Check legacy client interoperability and the published limits over the local socket.

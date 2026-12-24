@@ -16,11 +16,14 @@ package final class Pool: Sendable {
         offline.withLock { $0 = true }
     }
 
-    private let validate: @Sendable (GenerationRequest) throws(ServiceFailure) -> Void
+    private let capabilities: ModelCapabilities?
+    private let prepare: @Sendable (GenerationRequest) throws(ServiceFailure) -> GenerationRequest
 
     /// Installs the input policy for the pool's model.
-    package init(validate: @escaping @Sendable (GenerationRequest) throws(ServiceFailure) -> Void) {
-        self.validate = validate
+    package init(capabilities: ModelCapabilities? = nil,
+                 prepare: @escaping @Sendable (GenerationRequest) throws(ServiceFailure) -> GenerationRequest) {
+        self.capabilities = capabilities
+        self.prepare = prepare
     }
 
     /// Publishes a new instance after a successful probe.
@@ -81,14 +84,14 @@ package final class Pool: Sendable {
 
         func status() async throws(ServiceFailure) -> ServiceStatus {
             guard !pool.offline.withLock({ $0 }) else { throw .unavailable }
-            return ServiceStatus(generation: generation, readyWorkers: pool.slots.withLock { $0.count }, queuedRequests: 0)
+            return ServiceStatus(generation: generation, readyWorkers: pool.slots.withLock { $0.count }, queuedRequests: 0, capabilities: pool.capabilities)
         }
 
         func begin(_ request: GenerationRequest) async throws(ServiceFailure) {
             guard !closed else { throw .interrupted }
             guard current == nil else { throw .conflict }
-            try pool.validate(request)
-            let job = Generation(request, lifetime: lifetime)
+            let prepared = try pool.prepare(request)
+            let job = Generation(prepared, lifetime: lifetime)
             try pool.slots.withLock { slots throws(ServiceFailure) in
                 guard !slots.isEmpty else { throw .unavailable }
                 guard let id = slots.first(where: { $0.value.active == nil })?.key else { throw .overloaded }

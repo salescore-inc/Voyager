@@ -5,29 +5,31 @@ import VoyagerRuntime
 /// The pinned Glimmer 1.5 transcript and native segment bindings.
 package enum Prompt {
     package static let model = "muse-glimmer-1.5-30b"
-    /// The per-prompt limit enforced by the pinned worker for `.pte` artifacts.
-    static let maximumImages = 8
+    /// Native session limits and the distinct, preformatted input path.
+    package static let capabilities = ModelCapabilities(model: model, contextTokens: 16384,
+        maximumOutputTokens: 1024, maximumTokenInputImages: 8, supportsTokenTools: true)
+    private static let media = MessageImage(maximumEdge: 1024)
 
     /// Applies a conservative one-token-per-UTF-8-byte upper bound before admission.
-    package static func validate(_ request: GenerationRequest) throws(ServiceFailure) {
+    package static func prepare(_ request: GenerationRequest) throws(ServiceFailure) -> GenerationRequest {
         guard request.conversationID.utf8.count <= 1024 else { throw .invalidRequest("scope") }
         if request.tokens.isEmpty {
             guard request.tools.isEmpty, request.recipient.isEmpty else { throw .invalidRequest("input") }
-            try MessageImage.validate(request.images)
             _ = try transcript(request, date: currentDate())
-            return
+            return try media.prepare(request, for: capabilities)
         }
         guard request.model == model, request.messages.isEmpty, !request.conversationID.isEmpty,
               request.tokens.count <= 8192, request.tokens.allSatisfy({ (0..<201088).contains($0) }),
               (1...8192).contains(request.maxTokens), request.tools.count <= 256,
               request.tools.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 128 && !["user", "self", "commentary"].contains($0) }),
-              ["", "user"].contains(request.recipient) || request.tools.contains(request.recipient),
-              request.images.count <= maximumImages, request.images.reduce(0, { $0 + $1.utf8.count }) <= 4 << 20
+              ["", "user"].contains(request.recipient) || request.tools.contains(request.recipient)
         else { throw .invalidRequest("input") }
-        _ = try segments(request)
+        let prepared = try media.prepare(request, for: capabilities)
+        _ = try segments(prepared)
+        return prepared
     }
 
-    /// Binds an image to the final user turn or replaces pretokenized placeholder spans.
+    /// Binds an image to its user turn or replaces pretokenized placeholder spans.
     static func segments(_ request: GenerationRequest) throws(ServiceFailure) -> [[String: Any]] {
         if request.tokens.isEmpty {
             guard request.images.count == 1, let image = request.images.first else { throw .invalidRequest("images") }
@@ -39,8 +41,7 @@ package enum Prompt {
         for image in request.images {
             guard let start = remaining.firstIndex(of: 200080),
                   let end = remaining[start...].firstIndex(of: 200081),
-                  end > start + 1, remaining[(start+1)..<end].allSatisfy({ $0 == 200092 }),
-                  let data = Data(base64Encoded: image), data.starts(with: [0xff, 0xd8])
+                  end > start + 1, remaining[(start+1)..<end].allSatisfy({ $0 == 200092 })
             else { throw .invalidRequest("image") }
             if start != remaining.startIndex { segments.append(["ids": Array(remaining[..<start])]) }
             segments.append(imageSegment(image))
@@ -72,7 +73,7 @@ package enum Prompt {
     private static func transcript(_ request: GenerationRequest, date: String)
         throws(ServiceFailure) -> (prefix: String, suffix: String) {
         guard request.model == model else { throw .invalidRequest("model") }
-        guard (1...1024).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
+        guard (1...capabilities.maximumOutputTokens).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
         guard (1...256).contains(request.messages.count) else { throw .invalidRequest("messages") }
         var parts = ["You are an open source large language model trained by Meta Superintelligence Labs",
                      "Knowledge cutoff: 2026-02-28.", "Current date: \(date)."]
@@ -105,7 +106,7 @@ package enum Prompt {
             switch (userTurn, message) {
             case (true, .user(let text)) where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
                 prompt += "<|start|>user<|message|>"
-                if index == turns.endIndex - 1, !request.images.isEmpty {
+                if index == (request.imageMessageIndex ?? turns.endIndex - 1), !request.images.isEmpty {
                     prefix = prompt
                     prompt = ""
                 }

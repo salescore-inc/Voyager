@@ -9,7 +9,7 @@ final class DriverTests: XCTestCase {
     private typealias Script = ScriptedWorker.Script
 
     private func withDriver(managed: Bool, perform: (Pool) async throws -> Void) async throws {
-        let pool = Pool(validate: Prompt.validate)
+        let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
         let driver = Task { await Driver.run(pool: pool, managed: managed) { _ in { ScriptedWorker() } } }
         defer {
             driver.cancel()
@@ -135,7 +135,7 @@ final class DriverTests: XCTestCase {
         let interrupted = Mutex(false)
         await withTaskGroup { group in
             group.addTask {
-                await Driver.run(pool: Pool(validate: Prompt.validate), managed: true) { check in
+                await Driver.run(pool: Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare), managed: true) { check in
                     started.continuation.finish()
                     let deadline = ContinuousClock.now + .seconds(10)
                     while ContinuousClock.now < deadline {

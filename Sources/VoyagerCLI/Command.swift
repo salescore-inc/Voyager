@@ -41,7 +41,10 @@ enum Command {
                 }
             case ["status"]:
                 let status = try await ManagedClient.status(at: endpoint)
-                print("generation=\(status.generation) readyWorkers=\(status.readyWorkers) queuedRequests=\(status.queuedRequests)")
+                let configured = status.capabilities.map {
+                    " model=\($0.model) context=\($0.contextTokens) maxOutput=\($0.maximumOutputTokens) images=\($0.maximumImages) tokenImages=\($0.maximumTokenInputImages) tokenTools=\($0.supportsTokenTools)"
+                } ?? ""
+                print("generation=\(status.generation) readyWorkers=\(status.readyWorkers) queuedRequests=\(status.queuedRequests)\(configured)")
             default:
                 usage()
             }

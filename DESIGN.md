@@ -349,15 +349,38 @@ The former text model ID is invalid.
 
 CLI or Swift client → GenerationRequest.messages + images → shared JPEG admission
 in VoyagerRuntime → model adapter → native context → streamed text and terminal.
-The client owns message history. Attachments belong to one request, on the last user
-turn only. The pool validates before assignment. The existing cancellation, isolation
+The client owns message history. Attachments belong to one request. Legacy input binds to the last user
+turn. V18 also supports an explicit position. The pool validates before assignment. The existing cancellation, isolation
 and retirement state machine is unchanged.
 
 | Adapter | Input mapping | Lifetime |
 |---|---|---|
-| Muse | Render escaped transcript and insert a native image segment before the last user text. Use a direct user recipient for the image answer. Keep the existing raw token path separate. | Discard private checkpoints at image boundaries |
+| Muse | Render escaped transcript and insert a native image segment before the owning user text. Use a direct user recipient for the image answer. Keep the existing raw token path separate. | Discard private checkpoints at image boundaries |
 | LFM3-VL | Pass one inline JPEG followed by text to the embedded template. Require the projector at load. | No prompt reuse |
 
 Qualify the common API with a cross-model Metal test under the host lock. Change only
 the model ID between backends. Exercise both CLI aliases and the default Muse client
 over the socket. The CLI and the Swift API share the same admission contract.
+
+### V18–V19 · Request and media boundaries
+
+| Owner | Input → output | Lifetime and failure |
+|---|---|---|
+| VoyagerActors | Chat turns → existing wire request with optional attachment position | Last-turn input stays v1. Only send an earlier index after peer capability discovery. |
+| VoyagerMuse | Token request → existing wire request | Preserve checked placeholder order, tool recipients and token accounting. |
+| Model adapters | Immutable profile → status and admission policy | One configured model per host. Status distinguishes unknown capabilities from zero available slots. |
+| VoyagerRuntime | Bounded JPEG → checked, upright image within adapter budget | Decode scans against declared dimensions, ignoring embedded previews. Reject errors before assignment. Temporary pixels live within one preparation. |
+| Pool | Prepared request → one assignment | Preparation adds no suspension points or shared state. The existing reservation, cancellation and retirement model still applies. |
+
+Shared message limits remain 3 MiB and 16,777,216 pixels with either side at most
+8,192 pixels. The adapter selects a working resolution separately. The native
+worker owns final frame tokenization. Existing token placeholders delimit images
+and are removed by the adapter. No model receives the unvalidated original.
+
+
+Validate 8-bit Huffman scans with swift-jpeg 2.1.0 in fixed-height mode.
+Reject unverified encodings and non-row-aligned restart intervals. ImageIO may
+synthesize missing pixels on its own, so it only applies the display transform
+and scaling after validation. Never use an embedded preview. Muse uses a
+1,024-pixel long edge to bound work within the existing generation deadline.
+LFM uses 1,280 pixels. Neither limit increases the public upload envelope.

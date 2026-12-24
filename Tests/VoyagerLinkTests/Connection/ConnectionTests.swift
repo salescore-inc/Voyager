@@ -72,6 +72,16 @@ final class ConnectionTests: XCTestCase {
                 XCTAssertEqual(last, cancelling ? .cancelled : .completed)
             }
         }
+        try await Connection.withService(at: path) { service in
+            let request = ChatRequest(id: "history", cancellationKey: "k", model: "fixture",
+                messages: [.user("first", image: Data([1, 2])), .assistant("ok"), .user("last")],
+                maxTokens: 32)
+            try await service.begin(chat: request)
+            let reply = try await service.next(request.id)
+            XCTAssertEqual(reply, .text("first"))
+            let terminal = try await service.next(request.id)
+            XCTAssertEqual(terminal, .completed)
+        }
         do {
             _ = try await Connection.withService(at: path) { service in
                 try await service.status()
@@ -111,7 +121,7 @@ final class ConnectionTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
             try Data().write(to: URL(fileURLWithPath: path + ".ready"))
             var iterator = incoming.makeAsyncIterator()
-            for _ in 0..<2 {
+            for _ in 0..<3 {
                 guard let socket = try await iterator.next() else { return XCTFail("No connection") }
                 let session = TestSession()
                 try await Connection.serve(on: socket, session: session)

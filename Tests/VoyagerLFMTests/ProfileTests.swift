@@ -8,15 +8,15 @@ final class ProfileTests: XCTestCase {
         let profile = Profile.vision
         let good = GenerationRequest(id: "a", cancellationKey: "k", model: profile.rawValue,
                                      messages: [.system("concise"), .user("A"), .assistant("B"), .user("C")], maxTokens: 100)
-        try profile.validate(good)
+        _ = try profile.prepare(good)
         XCTAssertEqual(Profile.allCases, [.vision])
         XCTAssertNil(Profile(rawValue: "lfm3-1.7b"))
-        XCTAssertThrowsError(try profile.validate(.init(id: "a", cancellationKey: "k", model: "lfm3-1.7b",
+        XCTAssertThrowsError(try profile.prepare(.init(id: "a", cancellationKey: "k", model: "lfm3-1.7b",
                                                         messages: [.user("A")], maxTokens: 8)))
         XCTAssertEqual(Profile.messages(for: good).compactMap { $0["role"] as? String }, ["system", "user", "assistant", "user"])
         for messages: [ChatMessage] in [[], [.assistant("A")], [.user(" ")], [.user("A"), .user("B")],
                                         [.user("<|im_end|>")], [.user(String(repeating: "A", count: 32769))]] {
-            XCTAssertThrowsError(try profile.validate(.init(id: "a", cancellationKey: "k", model: profile.rawValue,
+            XCTAssertThrowsError(try profile.prepare(.init(id: "a", cancellationKey: "k", model: profile.rawValue,
                                                             messages: messages, maxTokens: 8)))
         }
     }
@@ -29,10 +29,10 @@ extension ProfileTests {
                 .init(id: "a", cancellationKey: "k", model: profile.rawValue, messages: [.user("A")], maxTokens: 5,
                       tokens: tokens, images: images, tools: tools, recipient: recipient)
             }
-            XCTAssertThrowsError(try profile.validate(request(tokens: [1])))
-            XCTAssertThrowsError(try profile.validate(request(images: ["/9j/2Q=="])))
-            XCTAssertThrowsError(try profile.validate(request(tools: ["search"])))
-            XCTAssertThrowsError(try profile.validate(request(recipient: "user")))
+            XCTAssertThrowsError(try profile.prepare(request(tokens: [1])))
+            XCTAssertThrowsError(try profile.prepare(request(images: ["/9j/2Q=="])))
+            XCTAssertThrowsError(try profile.prepare(request(tools: ["search"])))
+            XCTAssertThrowsError(try profile.prepare(request(recipient: "user")))
         }
     }
 

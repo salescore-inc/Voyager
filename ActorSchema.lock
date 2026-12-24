@@ -361,6 +361,12 @@
           "isOptional" : false,
           "sourceName" : "recipient",
           "type" : "String"
+        },
+        {
+          "fieldID" : 11,
+          "isOptional" : true,
+          "sourceName" : "imageMessageIndex",
+          "type" : "Int?"
         }
       ],
       "reservedCaseIDs" : [
@@ -454,6 +460,125 @@
       "typeID" : {
         "high" : 17136416053037652511,
         "low" : 11586992519881825816
+      }
+    },
+    {
+      "canonicalType" : "Swift.Optional<Swift.Int>",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "Int?",
+      "typeID" : {
+        "high" : 6170630135201802008,
+        "low" : 12844695100346250907
+      }
+    },
+    {
+      "canonicalType" : "VoyagerActors.ModelCapabilities",
+      "cases" : [
+
+      ],
+      "fields" : [
+        {
+          "fieldID" : 1,
+          "isOptional" : false,
+          "sourceName" : "model",
+          "type" : "String"
+        },
+        {
+          "fieldID" : 2,
+          "isOptional" : false,
+          "sourceName" : "contextTokens",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 3,
+          "isOptional" : false,
+          "sourceName" : "maximumOutputTokens",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 4,
+          "isOptional" : false,
+          "sourceName" : "maximumImages",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 5,
+          "isOptional" : false,
+          "sourceName" : "maximumImageBytes",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 6,
+          "isOptional" : false,
+          "sourceName" : "maximumImagePixels",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 7,
+          "isOptional" : false,
+          "sourceName" : "maximumImageDimension",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 8,
+          "isOptional" : false,
+          "sourceName" : "supportsImagePlacement",
+          "type" : "Bool"
+        },
+        {
+          "fieldID" : 9,
+          "isOptional" : false,
+          "sourceName" : "maximumTokenInputImages",
+          "type" : "Int"
+        },
+        {
+          "fieldID" : 10,
+          "isOptional" : false,
+          "sourceName" : "supportsTokenTools",
+          "type" : "Bool"
+        }
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "ModelCapabilities",
+      "typeID" : {
+        "high" : 5567751354334594917,
+        "low" : 11094745695141256738
+      }
+    },
+    {
+      "canonicalType" : "Swift.Optional<VoyagerActors.ModelCapabilities>",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "ModelCapabilities?",
+      "typeID" : {
+        "high" : 14411190764761668242,
+        "low" : 9990581609522207289
       }
     },
     {
@@ -572,6 +697,12 @@
           "isOptional" : false,
           "sourceName" : "queuedRequests",
           "type" : "Int"
+        },
+        {
+          "fieldID" : 4,
+          "isOptional" : true,
+          "sourceName" : "capabilities",
+          "type" : "ModelCapabilities?"
         }
       ],
       "reservedCaseIDs" : [

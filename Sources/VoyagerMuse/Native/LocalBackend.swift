@@ -7,7 +7,7 @@ import VoyagerRuntime
 struct LocalBackend: Backend {
     let directory: URL
     let managed: Bool
-    private let pool = Pool(validate: Prompt.validate)
+    private let pool = Pool(capabilities: Prompt.capabilities, prepare: Prompt.prepare)
 
     /// Starts one native instance under the host lock.
     func run(lock: Int32) async {

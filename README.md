@@ -102,7 +102,7 @@ printf '%s' '何が写っていますか？' | .build/debug/voyager chat --lfm3 
 .product(name: "VoyagerActors", package: "Voyager")
 ```
 
-起動済みのサーバーに接続して画像を送ります。モデルを変えるときは `model` だけを変更します。テキストだけで質問する場合は `images` を省略します。
+起動済みのサーバーに接続して画像を送ります。モデルを変えるときは `model` だけを変更します。テキストだけで質問する場合は `image` を省略します。
 
 ```swift
 import Foundation
@@ -112,18 +112,17 @@ import VoyagerLink
 let endpoint = try Endpoint.makeForCurrentUser()
 let path = try endpoint.runningSocket()
 let jpeg = try Data(contentsOf: URL(fileURLWithPath: "photo.jpg"))
-let request = GenerationRequest(
+let request = ChatRequest(
     id: UUID().uuidString,
     cancellationKey: UUID().uuidString,
     model: "muse-glimmer-1.5-30b",
-    messages: [.user("What is in this image?")],
-    maxTokens: 256,
-    images: [jpeg.base64EncodedString()]
+    messages: [.user("What is in this image?", image: jpeg)],
+    maxTokens: 256
 )
 
 try await Connection.withService(at: path) { service in
     _ = try await service.acquireLease()
-    try await service.begin(request)
+    try await service.begin(chat: request)
     while true {
         let event = try await service.next(request.id)
         switch event {
@@ -144,6 +143,19 @@ try await Connection.withService(at: path) { service in
 
 クロージャーを抜けると接続が閉じます。生成だけを取り消すには、同じ [Service](Sources/VoyagerActors/Service/Service.swift) で `cancel(request.id, key: request.cancellationKey)` を呼びます。
 
+### 画像とモデルの対応範囲
+
+[ChatRequest](Sources/VoyagerActors/Chat/ChatRequest.swift) は 1 回の要求につき、履歴中の任意のユーザー発言に JPEG を 1 枚添付できます。画像を見せた後に質問を続ける場合は、最初に画像を添付した発言をそのまま履歴に含めます。旧サーバーが履歴中の位置指定に対応していない場合は `invalidRequest("imageMessageIndex")` を返します。従来の `service.begin(request)` と `GenerationRequest.images` は引き続き最後のユーザー発言に添付します。
+
+`service.status()` と `service.acquireLease()` の戻り値の `capabilities` から、モデル名、ネイティブのコンテキスト長、チャットの出力上限、画像の制限、トークン入力でのツール対応を確認できます。管理専用または旧サーバーでは `nil` です。稼働状況は `readyWorkers` で確認します。
+
+| モデル | ネイティブのコンテキスト | チャットの最大出力 | 推論時の画像の長辺 |
+|---|---:|---:|---:|
+| Muse Glimmer 1.5 30B | 16,384 トークン | 1,024 トークン | 1,024 px |
+| LFM3-VL-2B | 8,192 トークン | 1,024 トークン | 1,280 px |
+
+入力時に JPEG の圧縮データを検査し、EXIF の向きを反映して必要な場合だけ縮小します。8 ビットの標準的な JPEG とプログレッシブ JPEG を対象とし、行の途中でリスタート区間を区切る形式など、完全に検査できない画像は `invalidRequest("image")` で拒否します。チャットはモデル固有のテンプレートと入力制限も適用されます。
+
 ### Muse で会話を続ける
 
 同じ接続で `conversationID` を維持し、毎回の要求に会話履歴を含めてください。テキスト生成が正常に完了すると、次の入力と共通する先頭部分の KV キャッシュを再利用できます。接続や会話を切り替えた場合と、画像を含む要求ではキャッシュが破棄されます。
@@ -152,5 +164,5 @@ try await Connection.withService(at: path) { service in
 
 - **接続**　CLI と Swift クライアントは `~/.voyager/service.sock` に接続します。`serve` と `serve --managed` は管理機能だけを起動します。推論には `serve` に `--muse`、`--lfm3`、`--lfm3-vl` のいずれかとワーカーのディレクトリを指定します。ワーカーの準備が整うまで、生成要求には `unavailable` が返ります。
 - **同時実行**　各ワーカーは同時に 1 件を生成します。別の接続からの同時要求には `overloaded`、同じ接続で前の要求が終了する前に生成を開始すると `conflict` を返します。
-- **Muse の画像とツール**　トークン列を渡す [GenerationRequest](Sources/VoyagerActors/Messages/GenerationRequest.swift) では、会話 ID とともに最大 8 枚の JPEG とツール名を指定できます。[GenerationResult](Sources/VoyagerActors/Messages/GenerationResult.swift) に含まれるツール呼び出しの検証、承認、実行はクライアントが担当します。
+- **Muse の画像とツール**　`VoyagerMuse` の [TokenRequest](Sources/VoyagerMuse/Text/TokenRequest.swift) を `service.begin(tokens:)` に渡すと、会話 ID とともに最大 8 枚の JPEG とツール名を指定できます。従来の `GenerationRequest.tokens` も利用できます。[GenerationResult](Sources/VoyagerActors/Messages/GenerationResult.swift) に含まれるツール呼び出しの検証、承認、実行はクライアントが担当します。
 - **ホストへの組み込み**　Swift から Muse ワーカーを起動するには [VoyagerMuse.Server](Sources/VoyagerMuse/Native/Server.swift) を使います。独自のバックエンドは [InferenceSession](Sources/VoyagerActors/Service/InferenceSession.swift) を実装し、[Connection.serve(on:session:)](Sources/VoyagerLink/Connection/Connection.swift) に渡します。

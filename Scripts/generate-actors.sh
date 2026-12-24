@@ -12,7 +12,7 @@ done
 "$bin/actor-system" generate --module VoyagerActors --package voyager --profile nativeHost \
     --source-root "$PWD/$sources" "${args[@]}" --lock "$PWD/ActorSchema.lock" \
     --output "$output" --swiftc "$(xcrun --find swiftc)" \
-    --compiler-arg -sdk --compiler-arg "$(xcrun --sdk macosx --show-sdk-path)" \
+    --compiler-arg -package-name --compiler-arg voyager --compiler-arg -sdk --compiler-arg "$(xcrun --sdk macosx --show-sdk-path)" \
     --compiler-arg -I --compiler-arg "$bin"
 
 # Only the Swift projections are portable. The generator manifest includes the absolute input path.

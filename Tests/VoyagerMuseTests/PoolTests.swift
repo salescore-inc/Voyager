@@ -7,7 +7,7 @@ final class PoolTests: XCTestCase {
                                             messages: [.user("hello")], maxTokens: 10)
 
     func testCancellationHoldsSlotUntilReclaimed() async throws {
-        let pool = Pool { _ in }
+        let pool = Pool { $0 }
         let id = pool.register()
         let client = pool.session(generation: "test")
         let other = pool.session(generation: "test")
@@ -36,7 +36,7 @@ final class PoolTests: XCTestCase {
     }
 
     func testRejectionIsScopedAndReplacementRequiresAdmission() async throws {
-        let pool = Pool { _ in }
+        let pool = Pool { $0 }
         let id = pool.register()
         let client = pool.session(generation: "test")
         try await client.begin(request)
@@ -67,7 +67,7 @@ final class PoolTests: XCTestCase {
     }
 
     func testDeliveryAndWorkerLoss() async throws {
-        let pool = Pool { _ in }
+        let pool = Pool { $0 }
         let id = pool.register()
         let client = pool.session(generation: "test")
         try await client.begin(request)
