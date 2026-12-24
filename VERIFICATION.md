@@ -242,3 +242,35 @@ timeout 180 swift test --filter VoyagerLinkTests
 
 The draft counters verify use of chain speculation. They do not establish a speedup or
 equivalence to the M5 tree implementation.
+
+### V17 · Shared image messages · 2026-12-24
+
+M4 Max, 36 GiB, Debug. V16's text-only Liquid profile has been retired.
+The same Swift request failed on the old Muse adapter with `invalidRequest("input")`
+and passed on both adapters after the change. TLC found no violations in the
+unchanged single-slot Pool model (124 distinct states).
+
+| Path | Observation |
+|---|---|
+| Common Swift request | The real Metal workers returned Red and Blue for two different 224 × 224 JPEGs with identical text. Each returned a normal completion. A malformed JPEG failed before the successful requests. |
+| CLI via the local socket | Both workers recognized the colors, identified a green triangle as a triangle in Japanese and then answered Tokyo to a text-only question. Tested explicit and default Muse, and both Liquid chat flags. |
+| Template and admission | Verified image placement after history and before the last question, maximum attachment count, malformed data and excessive byte count. |
+| Preformatted Muse | The unchanged token API rejected nine images. Eight blue JPEGs produced Blue with 549 prompt tokens, zero reused and no truncation. |
+| Setup | Both Liquid preparation flags selected the same binary, VL target, projector and draft. The README Swift example compiled and described the blue JPEG. |
+
+Use the prepared runtime paths from the README and release the service lock.
+The first combined run encountered Muse's memory admission limit after compilation.
+The test binaries were run serially after memory pressure subsided, with the
+production admission limits unchanged. For future model additions, extend the
+adapter list in `Tests/VoyagerVisionTests/ImageTests.swift` and run the real Metal
+suite with both worker directories set. A skipped test does not qualify a model.
+
+```sh
+timeout 600 env -u TOOLCHAINS TEST_RUNNER_VOYAGER_LFM3="$runtime" TEST_RUNNER_VOYAGER_NATIVE="$muse" \
+  xcodebuild test -scheme Voyager-Package -destination 'platform=macOS,arch=arm64' \
+  -parallel-testing-enabled NO -only-testing:VoyagerVisionTests \
+  -only-testing:VoyagerLFMTests -only-testing:VoyagerMuseTests
+timeout 180 swift test --filter VoyagerLinkTests
+```
+
+Final results on M4 Max: 3 shared vision tests, 23 Muse tests, 5 LFM tests and 4 link tests passed. No tests were skipped.

@@ -342,4 +342,22 @@ increasing operation IDs, qualification and cancellation. Model selection is exp
 
 The existing Pool model covers single-slot reservation, cancellation isolation and stale events.
 Child retirement must precede replacement. Each task disables prompt reuse, context shifting and
-persistent prompt cache. Test both profiles with real workers under the exclusive host lock.
+persistent prompt cache. Only the VL target with the verified projector is eligible. The CLI flags are aliases.
+The former text model ID is invalid.
+
+### V17 · Image messages
+
+CLI or Swift client → GenerationRequest.messages + images → shared JPEG admission
+in VoyagerRuntime → model adapter → native context → streamed text and terminal.
+The client owns message history. Attachments belong to one request, on the last user
+turn only. The pool validates before assignment. The existing cancellation, isolation
+and retirement state machine is unchanged.
+
+| Adapter | Input mapping | Lifetime |
+|---|---|---|
+| Muse | Render escaped transcript and insert a native image segment before the last user text. Use a direct user recipient for the image answer. Keep the existing raw token path separate. | Discard private checkpoints at image boundaries |
+| LFM3-VL | Pass one inline JPEG followed by text to the embedded template. Require the projector at load. | No prompt reuse |
+
+Qualify the common API with a cross-model Metal test under the host lock. Change only
+the model ID between backends. Exercise both CLI aliases and the default Muse client
+over the socket. The CLI and the Swift API share the same admission contract.

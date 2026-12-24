@@ -8,12 +8,10 @@ import VoyagerRuntime
 struct LocalBackend: Backend {
     private final class Stop: Sendable { let flag = Mutex(false) }
     let directory: URL
-    let profile: Profile
     let pool: Pool
 
     init(directory: URL, profile: Profile) {
         self.directory = directory
-        self.profile = profile
         pool = Pool { request throws(ServiceFailure) in try profile.validate(request) }
     }
 
@@ -36,7 +34,7 @@ struct LocalBackend: Backend {
                         while true {
                             try check()
                             try autoreleasepool {
-                                let assets = try Assets(directory: directory, profile: profile, check: check)
+                                let assets = try Assets(directory: directory, check: check)
                                 try check()
                                 let driver = try Driver(assets: assets, lock: lock)
                                 try driver.serve(pool: pool, check: check)

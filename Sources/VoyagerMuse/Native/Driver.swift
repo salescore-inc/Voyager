@@ -226,7 +226,7 @@ package final class Driver {
         var command: [String: Any] = ["op": "generate", "request_id": serial, "session_id": session,
             "max_new_tokens": request.maxTokens, "temperature": 0, "top_p": 1, "top_k": 0,
             "seed": 0, "stop": ["<|eot|>"]]
-        if request.tokens.isEmpty { command["prompt"] = try Prompt.render(request) }
+        if request.tokens.isEmpty && request.images.isEmpty { command["prompt"] = try Prompt.render(request) }
         else { command["prompt_segments"] = try Prompt.segments(request) }
         try child.send(command)
         return try drain(job, operation: serial)
@@ -256,8 +256,9 @@ package final class Driver {
         guard let child else { throw Failure.exited }
         let prefill = Self.isPrefill(job.request)
         var parser = RecipientParser(tools: job.request.tools)
-        if !job.request.recipient.isEmpty {
-            _ = try parser.consume(" to=" + job.request.recipient + "<|message|>")
+        let recipient = Prompt.recipient(for: job.request)
+        if !recipient.isEmpty {
+            _ = try parser.consume(" to=" + recipient + "<|message|>")
         }
         var cancellation: Int?
         var acknowledged = false

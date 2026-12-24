@@ -92,20 +92,31 @@ SwiftPM builds the standalone voyager command. Its serve, status, explicit Muse 
 
 Worker diagnostics must distinguish native refusal, invalid recipient framing, invalid tool envelopes and output delivery failure using fixed categories and the local operation number. Never log native messages, model output or client identifiers. DriverTests and TextTests verify isolation and classification.
 
-## V16 · LFM3 DFlash2 standalone profiles
+## V16 · LFM3-VL-2B with DFlash2
 
-Support explicit, mutually exclusive LFM3-1.7B and LFM3-VL-2B workers on Apple Silicon via
-`voyager serve --lfm3 DIRECTORY` or `--lfm3-vl DIRECTORY`. The matching chat flag and
-Swift GenerationRequest select the same profile. Preserve existing Muse defaults and wire schema.
-V01–06, V08, V12 and V14 apply. V02 for local builds requires verified source, local
-signed worker and pinned GGUF digests. Use Liquid's published QAD Q4_0 target and matching
-Q4_0 DFlash2 draft with llama.cpp chain verification. The VL profile also requires the F16
-projector. Never substitute plain decoding or a different model. Performance parity with
-Liquid's M5 tree engine is outside this capability.
+Both `--lfm3` and `--lfm3-vl` select only LFM3-VL-2B during preparation, service
+startup and chat. Retire the text-only profile. Reject the former model ID without
+rerouting its requests. Keep the existing Muse default and wire schema.
+V01–06, V08, V12 and V14 apply. Require verified source, local signed worker and
+pinned GGUF digests for the QAD Q4_0 target, Q4_0 DFlash2 draft and F16 projector.
+Require a vision-capable Metal context and accepted draft tokens before advertising a slot.
+Use llama.cpp chain verification and the embedded template with thinking disabled.
+Accept an optional system instruction and alternating user/assistant turns ending
+in user. Reject raw tokens, tools, recipients and context overflow. No cross-request KV reuse.
+Verify prompt streaming, length limits, cancellation with recovery, input isolation,
+integrity failures and model mismatch. Tree performance parity is outside this profile.
 
-Accept a bounded transcript with optional system and alternating turns ending in user,
-and at most one JPEG on the final user turn for VL. Reject raw tokens, recipients, tools,
-wrong model and context overflow. Use the embedded chat template with thinking disabled.
-Require a real Metal probe with accepted speculation before advertising one slot.
-Verify streamed answer, length limit, cancellation and subsequent recovery, a visual answer,
-request isolation, mismatched input and integrity failure. No cross-request KV reuse.
+## V17 · Common image recognition
+
+Every supported model must accept the same GenerationRequest with a valid transcript
+and a single base64 JPEG in images. Attach it to the final user turn. No client rendering,
+tokens, explicit recipient or conversation ID is required. Preserve text-only messages,
+the Muse pretokenized interface with up to eight images, and existing terminal semantics.
+Enforce the same image envelope before admission (3 MiB decoded, up to 8,192 pixels
+per dimension and 16,777,216 pixels total). Reject bad format and excess attachments
+without dispatch. Never silently omit an image or reuse a previous image.
+
+Both CLI selectors and default chat must accept --image JPEG. Model admission requires
+a real Metal test using identical text with two different images, correct distinct
+answers, and normal completion for both. Verify refusal, recovery, and text-only
+regressions. Model capability declarations alone do not qualify a model.

@@ -98,9 +98,9 @@ static int run(int argc, char ** argv) {
     params.cache_ram_mib = 0;
     params.cache_prompt = false;
     server_context engine;
-    if (!engine.load_model(params)) return 3;
+    if (params.mmproj.path.empty() || !engine.load_model(params)) return 3;
     auto meta = engine.get_meta();
-    if (meta.has_inp_image != !params.mmproj.path.empty()) return 4;
+    if (!meta.has_inp_image) return 4;
     const auto vocab = llama_model_get_vocab(llama_get_model(engine.get_llama_context()));
     // The engine owns the model and vocabulary until the decode loop has joined.
     std::thread loop([&] { engine.start_loop(); });

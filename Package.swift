@@ -22,6 +22,7 @@ let package = Package(
         .testTarget(name: "VoyagerLFMTests", dependencies: ["VoyagerLFM", "VoyagerLink", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerMuse", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
         .testTarget(name: "VoyagerMuseTests", dependencies: ["VoyagerMuse", "VoyagerRuntime", "VoyagerActors", "VoyagerLink"]),
+        .testTarget(name: "VoyagerVisionTests", dependencies: ["VoyagerLFM", "VoyagerMuse", "VoyagerLink", "VoyagerActors"]),
         .target(name: "VoyagerActors", dependencies: [
             .product(name: "ActorSystemCore", package: "swift-actor-system"),
             .product(name: "ActorSystemDistributed", package: "swift-actor-system")

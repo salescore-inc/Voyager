@@ -1,10 +1,9 @@
 import Foundation
-import ImageIO
+import VoyagerRuntime
 import VoyagerActors
 
 /// A target model and its matching Liquid AI DFlash2 drafter.
 public enum Profile: String, Sendable, CaseIterable {
-    case text = "lfm3-1.7b"
     case vision = "lfm3-vl-2b"
 
     /// Checks the transcript before the pool reserves its slot.
@@ -14,18 +13,7 @@ public enum Profile: String, Sendable, CaseIterable {
         guard request.tokens.isEmpty, request.tools.isEmpty, request.recipient.isEmpty,
               request.conversationID.utf8.count <= 1024, (1...256).contains(request.messages.count)
         else { throw .invalidRequest("input") }
-        guard request.images.count <= (self == .vision ? 1 : 0) else { throw .invalidRequest("images") }
-        if let image = request.images.first {
-            guard image.utf8.count <= 4 << 20, let data = Data(base64Encoded: image),
-                  data.starts(with: [0xff, 0xd8]), data.suffix(2) == Data([0xff, 0xd9]),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  CGImageSourceGetType(source) as String? == "public.jpeg",
-                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
-                  let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                  (1...8192).contains(width), (1...8192).contains(height), width * height <= 16_777_216
-            else { throw .invalidRequest("image") }
-        }
+        try MessageImage.validate(request.images)
         var userTurn = true
         var bytes = 0
         for (index, message) in request.messages.enumerated() {

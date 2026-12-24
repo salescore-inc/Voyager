@@ -1,7 +1,8 @@
 import Foundation
 import VoyagerActors
+import VoyagerRuntime
 
-/// The pinned Glimmer 1.5 text template with low reasoning and no tools.
+/// The pinned Glimmer 1.5 transcript and native segment bindings.
 package enum Prompt {
     package static let model = "muse-glimmer-1.5-30b"
     /// The per-prompt limit enforced by the pinned worker for `.pte` artifacts.
@@ -11,8 +12,9 @@ package enum Prompt {
     package static func validate(_ request: GenerationRequest) throws(ServiceFailure) {
         guard request.conversationID.utf8.count <= 1024 else { throw .invalidRequest("scope") }
         if request.tokens.isEmpty {
-            guard request.images.isEmpty, request.tools.isEmpty, request.recipient.isEmpty else { throw .invalidRequest("input") }
-            _ = try render(request)
+            guard request.tools.isEmpty, request.recipient.isEmpty else { throw .invalidRequest("input") }
+            try MessageImage.validate(request.images)
+            _ = try transcript(request, date: currentDate())
             return
         }
         guard request.model == model, request.messages.isEmpty, !request.conversationID.isEmpty,
@@ -25,8 +27,13 @@ package enum Prompt {
         _ = try segments(request)
     }
 
-    /// Replaces complete placeholder spans with native image segments.
+    /// Binds an image to the final user turn or replaces pretokenized placeholder spans.
     static func segments(_ request: GenerationRequest) throws(ServiceFailure) -> [[String: Any]] {
+        if request.tokens.isEmpty {
+            guard request.images.count == 1, let image = request.images.first else { throw .invalidRequest("images") }
+            let parts = try transcript(request, date: currentDate())
+            return [["text": parts.prefix], imageSegment(image), ["text": parts.suffix]]
+        }
         var remaining = request.tokens[...]
         var segments = [[String: Any]]()
         for image in request.images {
@@ -36,7 +43,7 @@ package enum Prompt {
                   let data = Data(base64Encoded: image), data.starts(with: [0xff, 0xd8])
             else { throw .invalidRequest("image") }
             if start != remaining.startIndex { segments.append(["ids": Array(remaining[..<start])]) }
-            segments.append(["image": ["encoding": "base64", "mime_type": "image/jpeg", "data": image]])
+            segments.append(imageSegment(image))
             remaining = remaining[(end+1)...]
         }
         guard !remaining.contains(200080), !remaining.contains(200092), !remaining.contains(200081)
@@ -45,9 +52,25 @@ package enum Prompt {
         return segments
     }
 
-    /// Renders a system instruction followed by alternating user/assistant turns.
+    private static func imageSegment(_ data: String) -> [String: Any] {
+        ["image": ["encoding": "base64", "mime_type": "image/jpeg", "data": data]]
+    }
+
+    /// Renders text alone. Images always require ordered native segments.
     static func render(_ request: GenerationRequest, date: String = currentDate())
         throws(ServiceFailure) -> String {
+        guard request.images.isEmpty else { throw .invalidRequest("images") }
+        return try transcript(request, date: date).suffix
+    }
+
+    /// A direct user header in the image transcript is also consumed by the reply parser.
+    static func recipient(for request: GenerationRequest) -> String {
+        request.tokens.isEmpty && !request.images.isEmpty ? "user" : request.recipient
+    }
+
+    /// Splits at a structural turn boundary so user content can never position an attachment.
+    private static func transcript(_ request: GenerationRequest, date: String)
+        throws(ServiceFailure) -> (prefix: String, suffix: String) {
         guard request.model == model else { throw .invalidRequest("model") }
         guard (1...1024).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
         guard (1...256).contains(request.messages.count) else { throw .invalidRequest("messages") }
@@ -76,10 +99,18 @@ package enum Prompt {
         """)
         var prompt = "<|begin_of_text|><|start|>system<|message|>" + parts.joined(separator: "\n\n") + "<|eot|>"
         var userTurn = true
-        for message in turns {
+        var prefix = ""
+        for index in turns.indices {
+            let message = turns[index]
             switch (userTurn, message) {
             case (true, .user(let text)) where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
-                prompt += "<|start|>user<|message|>" + (try escape(text)) + "<|eot|>"
+                prompt += "<|start|>user<|message|>"
+                if index == turns.endIndex - 1, !request.images.isEmpty {
+                    prefix = prompt
+                    prompt = ""
+                }
+                let content = try escape(text)
+                prompt += content + "<|eot|>"
             case (false, .assistant(let text)):
                 prompt += "<|start|>assistant to=user<|message|>" + (try escape(text)) + "<|eot|>"
             default: throw .invalidRequest("messages")
@@ -89,8 +120,9 @@ package enum Prompt {
         }
         guard !userTurn else { throw .invalidRequest("messages") }
         prompt += "<|start|>assistant"
-        guard prompt.utf8.count + request.maxTokens + 1 <= 8192 else { throw .invalidRequest("context") }
-        return prompt
+        if !request.images.isEmpty { prompt += " to=user<|message|>" }
+        guard prefix.utf8.count + prompt.utf8.count + request.maxTokens + 1 <= 8192 else { throw .invalidRequest("context") }
+        return (prefix, prompt)
     }
 
     /// Returns the calendar date in the given time zone, as the official template does.

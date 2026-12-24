@@ -5,11 +5,14 @@ import XCTest
 
 final class ProfileTests: XCTestCase {
     func testAdmission() throws {
-        let profile = Profile.text
+        let profile = Profile.vision
         let good = GenerationRequest(id: "a", cancellationKey: "k", model: profile.rawValue,
                                      messages: [.system("concise"), .user("A"), .assistant("B"), .user("C")], maxTokens: 100)
         try profile.validate(good)
-        XCTAssertThrowsError(try Profile.vision.validate(good))
+        XCTAssertEqual(Profile.allCases, [.vision])
+        XCTAssertNil(Profile(rawValue: "lfm3-1.7b"))
+        XCTAssertThrowsError(try profile.validate(.init(id: "a", cancellationKey: "k", model: "lfm3-1.7b",
+                                                        messages: [.user("A")], maxTokens: 8)))
         XCTAssertEqual(Profile.messages(for: good).compactMap { $0["role"] as? String }, ["system", "user", "assistant", "user"])
         for messages: [ChatMessage] in [[], [.assistant("A")], [.user(" ")], [.user("A"), .user("B")],
                                         [.user("<|im_end|>")], [.user(String(repeating: "A", count: 32769))]] {

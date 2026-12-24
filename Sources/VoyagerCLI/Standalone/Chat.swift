@@ -1,11 +1,11 @@
 import Foundation
 import VoyagerActors
 import VoyagerLink
-import VoyagerMuse
+import VoyagerRuntime
 
 /// Sends a single bounded UTF-8 prompt and streams only final-recipient deltas.
 enum Chat {
-    static func run(at endpoint: Endpoint, model: String = Prompt.model, image: URL? = nil) async throws {
+    static func run(at endpoint: Endpoint, model: String, image: URL? = nil) async throws {
         var bytes = Data()
         while let data = try FileHandle.standardInput.read(upToCount: 8193 - bytes.count), !data.isEmpty {
             bytes.append(data)
@@ -16,7 +16,7 @@ enum Chat {
         if let image {
             let file = try FileHandle(forReadingFrom: image)
             defer { file.closeFile() }
-            guard let data = try file.read(upToCount: (3 << 20) + 1), data.count <= 3 << 20 else {
+            guard let data = try file.read(upToCount: MessageImage.byteLimit + 1), data.count <= MessageImage.byteLimit else {
                 throw ServiceFailure.invalidRequest("image")
             }
             images.append(data.base64EncodedString())

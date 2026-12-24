@@ -1,16 +1,10 @@
 #!/bin/bash
-# Build the private Metal worker and populate only the selected Hugging Face snapshot.
+# Build the private Metal worker and populate the LFM3-VL-2B snapshots.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cache="$HOME/.cache/huggingface/hub"
 case "${1:---lfm3}" in
-    --lfm3)
-        model=LFM3-1.7B
-        target=cd0c74c575b5c416f3011b5b4c298077f26ca8c2
-        draft=d061c25fbbc1c516a1e0ff077e0195bf860d2277
-        files=("$model-QAD-Q4_0.gguf")
-        ;;
-    --lfm3-vl)
+    --lfm3|--lfm3-vl)
         model=LFM3-VL-2B
         target=1add221a5ea6c047fcf1eaaf2d247939d7cf8849
         draft=029d22bdaef815fd6ec44e9a6b01521b947a1729
