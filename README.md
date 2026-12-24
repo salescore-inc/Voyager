@@ -4,7 +4,7 @@ Apple Silicon 上で動くローカル推論サーバーと Swift クライア�
 
 Voyager がモデルの読み込みと推論を引き受けます。同じ Mac 上のアプリと CLI は、ユーザー専用の Unix ドメインソケットを通じて 1 つのサーバーを共有できます。Swift からは Distributed Actors で生成を開始し、応答をストリーミングで受け取れます。
 
-## 最初の応答を生成する
+## Muse Glimmer で始める
 
 Muse Glimmer 1.5 30B を Metal と DFlash-2 で実行します。Apple Silicon 搭載の Mac、macOS 26 以降、Swift 6.4、Hugging Face CLI（`hf`）が必要です。
 
@@ -46,6 +46,45 @@ printf '%s' '夕焼けが赤く見える理由を一文で説明してくださ�
 ```
 
 `chat` は標準入力を 1 回の要求として読み、最大 1,024 トークンを出力します。生成を中断するにはターミナル 2 で、モデルを解放してサーバーを終了するにはターミナル 1 で Ctrl-C を押します。
+
+## LFM3 と DFlash2 で始める
+
+Apple Silicon 上で [Liquid AI の GGUF](https://huggingface.co/LiquidAI/LFM3-1.7B-DFlash2-GGUF) を llama.cpp の Metal バックエンドで実行します。M4 Max で確認した方式は、DFlash2 の候補を 1 列ずつ検証します。[M5 以降向けのツリー検証](https://github.com/Liquid4All/lfm3-metal)とは速度の条件が異なります。
+
+| 用途 | 起動・チャットの指定 | Swift の `model` |
+|---|---|---|
+| テキスト | `--lfm3` | `lfm3-1.7b` |
+| テキストと画像 | `--lfm3-vl` | `lfm3-vl-2b` |
+
+初回は Xcode、Swift 6.4、CMake、Ninja、Hugging Face CLI（`hf`）を用意します。両ターミナルで Voyager リポジトリを開きます。同じユーザーで起動できるサーバーは 1 つです。切り替えるときは先に既存のサーバーを終了します。
+
+**ターミナル 1** でモデルと対応するドラフトを取得し、ワーカーをビルドして起動します。
+
+```sh
+swift build --product voyager
+runtime="$(bash Scripts/prepare-lfm3.sh --lfm3)" && .build/debug/voyager serve --lfm3 "$runtime"
+```
+
+**ターミナル 2** で `readyWorkers=1` を確認し、質問を送ります。
+
+```sh
+.build/debug/voyager status
+printf '%s' '日本の首都はどこですか？' | .build/debug/voyager chat --lfm3
+```
+
+画像を使う場合はターミナル 1 の準備と起動の両方で `--lfm3-vl` を指定します。
+
+```sh
+runtime="$(bash Scripts/prepare-lfm3.sh --lfm3-vl)" && .build/debug/voyager serve --lfm3-vl "$runtime"
+```
+
+ターミナル 2 から最終メッセージに JPEG を 1 枚添付できます（最大 3 MiB）。
+
+```sh
+printf '%s' '何が写っていますか？' | .build/debug/voyager chat --lfm3-vl --image photo.jpg
+```
+
+モデルは `~/.cache/huggingface/hub`、ワーカーは `.build` に保存されます。次回は保存したワーカーのディレクトリを直接 `serve` に渡すとオフラインで起動できます。LFM3 は会話履歴を毎回処理します。コンテキストは 8,192 トークン、出力は最大 1,024 トークンです。ツールとトークン列の直接入力には対応していません。
 
 ## Swift から生成する
 
@@ -102,13 +141,13 @@ try await Connection.withService(at: path) { service in
 
 クロージャーを抜けると接続が閉じます。生成だけを取り消すには、同じ [Service](Sources/VoyagerActors/Service/Service.swift) で `cancel(request.id, key: request.cancellationKey)` を呼びます。
 
-### 会話を続ける
+### Muse で会話を続ける
 
 同じ接続で `conversationID` を維持し、毎回の要求に会話履歴を含めてください。テキスト生成が正常に完了すると、次の入力と共通する先頭部分の KV キャッシュを再利用できます。接続や会話を切り替えた場合と、画像を含む要求ではキャッシュが破棄されます。
 
 ## 実行時の動作
 
-- **接続**　CLI と Swift クライアントは `~/.voyager/service.sock` に接続します。`serve` と `serve --managed` は管理機能だけを起動します。推論には `serve --muse` を使います。ワーカーの準備が整うまで、生成要求には `unavailable` が返ります。
+- **接続**　CLI と Swift クライアントは `~/.voyager/service.sock` に接続します。`serve` と `serve --managed` は管理機能だけを起動します。推論には `serve` に `--muse`、`--lfm3`、`--lfm3-vl` のいずれかとワーカーのディレクトリを指定します。ワーカーの準備が整うまで、生成要求には `unavailable` が返ります。
 - **同時実行**　現在の Muse ワーカーは同時に 1 件を生成します。別の接続からの同時要求には `overloaded`、同じ接続で前の要求が終了する前に生成を開始すると `conflict` を返します。
-- **画像とツール**　トークン列を渡す [GenerationRequest](Sources/VoyagerActors/Messages/GenerationRequest.swift) では、会話 ID とともに最大 8 枚の JPEG とツール名を指定できます。[GenerationResult](Sources/VoyagerActors/Messages/GenerationResult.swift) に含まれるツール呼び出しの検証、承認、実行はクライアントが担当します。
+- **Muse の画像とツール**　トークン列を渡す [GenerationRequest](Sources/VoyagerActors/Messages/GenerationRequest.swift) では、会話 ID とともに最大 8 枚の JPEG とツール名を指定できます。[GenerationResult](Sources/VoyagerActors/Messages/GenerationResult.swift) に含まれるツール呼び出しの検証、承認、実行はクライアントが担当します。
 - **ホストへの組み込み**　Swift から Muse ワーカーを起動するには [VoyagerMuse.Server](Sources/VoyagerMuse/Native/Server.swift) を使います。独自のバックエンドは [InferenceSession](Sources/VoyagerActors/Service/InferenceSession.swift) を実装し、[Connection.serve(on:session:)](Sources/VoyagerLink/Connection/Connection.swift) に渡します。

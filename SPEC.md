@@ -46,7 +46,7 @@ A verified GUI connection acquires one lease via acquireLease. Only a lease keep
 
 Within one ten-second startup budget, recheck ownership after transient lock contention. On loss of an established lease, ORION makes one automatic recovery attempt per outage. Expose manual retry after failure. Stop on cancellation, never replay inference and never count a process without a validated lease reply. Exercise two clients, idle sockets, status before registration, contention, stalled replies, crash recovery and cancellation.
 
-## Managed and standalone inference (V01–06, V14)
+## Managed and standalone Muse inference (V01–06, V14)
 
 The SwiftPM CLI opts into the pinned, local backend with `serve --muse <native-directory>`.
 The GUI helper hosts the same backend. Plain CLI serve remains management-only.
@@ -91,3 +91,21 @@ Stopping the service interrupts asset verification at the next 4 MiB chunk, so o
 SwiftPM builds the standalone voyager command. Its serve, status, explicit Muse directory and chat operations use the public libraries. A host application supplies its own signed entry point and native resource directory through VoyagerMuse.Server. Consumers pin this repository by revision and must not compile CLI sources from a dependency checkout. Verify standalone status, invalid command rejection and client lifetime.
 
 Worker diagnostics must distinguish native refusal, invalid recipient framing, invalid tool envelopes and output delivery failure using fixed categories and the local operation number. Never log native messages, model output or client identifiers. DriverTests and TextTests verify isolation and classification.
+
+## V16 · LFM3 DFlash2 standalone profiles
+
+Support explicit, mutually exclusive LFM3-1.7B and LFM3-VL-2B workers on Apple Silicon via
+`voyager serve --lfm3 DIRECTORY` or `--lfm3-vl DIRECTORY`. The matching chat flag and
+Swift GenerationRequest select the same profile. Preserve existing Muse defaults and wire schema.
+V01–06, V08, V12 and V14 apply. V02 for local builds requires verified source, local
+signed worker and pinned GGUF digests. Use Liquid's published QAD Q4_0 target and matching
+Q4_0 DFlash2 draft with llama.cpp chain verification. The VL profile also requires the F16
+projector. Never substitute plain decoding or a different model. Performance parity with
+Liquid's M5 tree engine is outside this capability.
+
+Accept a bounded transcript with optional system and alternating turns ending in user,
+and at most one JPEG on the final user turn for VL. Reject raw tokens, recipients, tools,
+wrong model and context overflow. Use the embedded chat template with thinking disabled.
+Require a real Metal probe with accepted speculation before advertising one slot.
+Verify streamed answer, length limit, cancellation and subsequent recovery, a visual answer,
+request isolation, mismatched input and integrity failure. No cross-request KV reuse.

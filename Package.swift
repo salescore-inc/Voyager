@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "voyager", targets: ["VoyagerCLI"]),
+        .library(name: "VoyagerLFM", targets: ["VoyagerLFM"]),
         .library(name: "VoyagerMuse", targets: ["VoyagerMuse"]),
         .library(name: "VoyagerLink", targets: ["VoyagerLink"]),
         .library(name: "VoyagerActors", targets: ["VoyagerActors"])
@@ -15,8 +16,10 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1")
     ],
     targets: [
-        .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink", "VoyagerMuse", "VoyagerActors", "VoyagerRuntime"]),
+        .executableTarget(name: "VoyagerCLI", dependencies: ["VoyagerLink", "VoyagerMuse", "VoyagerLFM", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerRuntime", dependencies: ["VoyagerActors"]),
+        .target(name: "VoyagerLFM", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
+        .testTarget(name: "VoyagerLFMTests", dependencies: ["VoyagerLFM", "VoyagerLink", "VoyagerActors", "VoyagerRuntime"]),
         .target(name: "VoyagerMuse", dependencies: ["VoyagerLink", "VoyagerRuntime", "VoyagerActors"]),
         .testTarget(name: "VoyagerMuseTests", dependencies: ["VoyagerMuse", "VoyagerRuntime", "VoyagerActors", "VoyagerLink"]),
         .target(name: "VoyagerActors", dependencies: [

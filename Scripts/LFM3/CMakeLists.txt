@@ -1,0 +1,5 @@
+add_executable(voyager-lfm3 worker.cpp)
+target_compile_features(voyager-lfm3 PRIVATE cxx_std_17)
+target_include_directories(voyager-lfm3 PRIVATE ${PROJECT_SOURCE_DIR}/tools/server ${PROJECT_SOURCE_DIR}/tools/mtmd)
+target_link_libraries(voyager-lfm3 PRIVATE server-context)
+target_compile_options(voyager-lfm3 PRIVATE -x objective-c++)

@@ -325,3 +325,21 @@ Driver owns the wire protocol and depends on the Worker contract. Assets verifie
 | Unknown ID or conflicting frame | Isolate the worker | Withdrawn |
 | Unexpected exit or missed I/O deadline after qualification | Replace once in managed mode, stay offline in standalone mode | Withdrawn |
 | Stop during verification, launch or generation | Interrupt at the next check | Withdrawn |
+
+### V16 · Standalone LFM3
+
+Client → leased Service → Pool → LFM driver → inherited-lock JSONL child → local llama.cpp
+server_context. No network listener in the child. The child owns Metal, template, tokenizer,
+image decoding, generation and draft counters. The Swift driver owns admission, monotonically
+increasing operation IDs, qualification and cancellation. Model selection is explicit at startup.
+
+| Phase | Boundary | Exit |
+|---|---|---|
+| Verify and probe | SHA-256 in 4 MiB chunks, Metal working set, local signature, private generation | Publish only after nonzero proposed and accepted tokens |
+| Serve | One assignment, 8,192 context, 1,024 output tokens, 64 KiB text mailbox, 4 MiB encoded image | Deltas then one explicit stop or limit, invalid input fails just that request |
+| Cancel or disconnect | Pool settles cancellation immediately, driver retains slot through child disposal | Requalify before new work, never retry the cancelled request |
+| Stop or fault | No new work, reap before releasing lock, no replacement on protocol fault | Offline |
+
+The existing Pool model covers single-slot reservation, cancellation isolation and stale events.
+Child retirement must precede replacement. Each task disables prompt reuse, context shifting and
+persistent prompt cache. Test both profiles with real workers under the exclusive host lock.

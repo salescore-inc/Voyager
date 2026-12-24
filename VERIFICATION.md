@@ -215,3 +215,30 @@ Xcode 27.3 Debug, arm64, revision `bb486b5`, pinned Muse worker 0.1.0rc7, Metal 
 | Reacquire the lock immediately after shutdown | `NativeTests.testNativeCancellationAndReuse` qualified the native worker, cancelled a streaming generation and received the exact expected reply on the next request. |
 
 The initial shutdown probe could not observe a file offset through `lsof`. The repeat checked the model device, inode and current offset directly before releasing the lease.
+
+### V16 · LFM3 DFlash2 on M4 Max · 2026-12-24
+
+Debug, arm64, 36 GiB. Prepared both profiles with `Scripts/prepare-lfm3.sh`.
+The worker links llama.cpp at `7b923e60af99239b876f33c192b736623ab573cf`.
+The single-worker Pool configuration passed TLC (124 states). This covers the
+existing slot model. Metal behavior was checked separately.
+
+| Boundary | Exercise and observation |
+|---|---|
+| Preparation and startup | A truncated worker with the original receipt failed integrity checking. Each real worker proposed and accepted draft tokens before registration, including after cancellation. |
+| Text and vision | Both CLI profiles answered a Japanese capital question with 東京. Identical image questions with red and blue JPEGs returned Red and Blue respectively. A Muse request against either server failed with a model mismatch. |
+| Limits and isolation | Both Metal profiles streamed text, cancelled, requalified and returned a one-token length limit. An oversized input was refused and the next request completed. |
+| Regression | Xcode ran 5 LFM and 23 Muse tests including both native suites without failures. In a combined Xcode run the nested listener in ConnectionTests missed its startup deadline. The same Xcode test bundle passed all 4 link tests with xcrun xctest, as did SwiftPM. |
+
+Reproduce with both runtimes prepared and the service lock free. Set `runtime` and
+`muse` to the respective LFM and Muse worker directories.
+
+```sh
+timeout 600 env -u TOOLCHAINS TEST_RUNNER_VOYAGER_LFM3="$runtime" TEST_RUNNER_VOYAGER_NATIVE="$muse" \
+  xcodebuild test -scheme Voyager-Package -destination 'platform=macOS,arch=arm64' \
+  -parallel-testing-enabled NO -only-testing:VoyagerLFMTests -only-testing:VoyagerMuseTests
+timeout 180 swift test --filter VoyagerLinkTests
+```
+
+The draft counters verify use of chain speculation. They do not establish a speedup or
+equivalence to the M5 tree implementation.

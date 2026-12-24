@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import VoyagerRuntime
 import VoyagerActors
 @testable import VoyagerMuse
 import XCTest
@@ -148,7 +149,7 @@ extension TextTests {
             catch { XCTFail("Fixture cleanup failed: \(error)") }
         }
         var checks = 0
-        XCTAssertThrowsError(try Assets.verify(file, digest: "") {
+        XCTAssertThrowsError(try WorkerResources.verify(file, digest: "") {
             checks += 1
             if checks == 2 { throw CancellationError() }
         }) { XCTAssertTrue($0 is CancellationError) }

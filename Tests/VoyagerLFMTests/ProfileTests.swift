@@ -1,0 +1,45 @@
+import Foundation
+import VoyagerActors
+@testable import VoyagerLFM
+import XCTest
+
+final class ProfileTests: XCTestCase {
+    func testAdmission() throws {
+        let profile = Profile.text
+        let good = GenerationRequest(id: "a", cancellationKey: "k", model: profile.rawValue,
+                                     messages: [.system("concise"), .user("A"), .assistant("B"), .user("C")], maxTokens: 100)
+        try profile.validate(good)
+        XCTAssertThrowsError(try Profile.vision.validate(good))
+        XCTAssertEqual(Profile.messages(for: good).compactMap { $0["role"] as? String }, ["system", "user", "assistant", "user"])
+        for messages: [ChatMessage] in [[], [.assistant("A")], [.user(" ")], [.user("A"), .user("B")],
+                                        [.user("<|im_end|>")], [.user(String(repeating: "A", count: 32769))]] {
+            XCTAssertThrowsError(try profile.validate(.init(id: "a", cancellationKey: "k", model: profile.rawValue,
+                                                            messages: messages, maxTokens: 8)))
+        }
+    }
+}
+
+extension ProfileTests {
+    func testRejectsUnsupportedCapabilities() {
+        for profile in Profile.allCases {
+            func request(tokens: [Int] = [], images: [String] = [], tools: [String] = [], recipient: String = "") -> GenerationRequest {
+                .init(id: "a", cancellationKey: "k", model: profile.rawValue, messages: [.user("A")], maxTokens: 5,
+                      tokens: tokens, images: images, tools: tools, recipient: recipient)
+            }
+            XCTAssertThrowsError(try profile.validate(request(tokens: [1])))
+            XCTAssertThrowsError(try profile.validate(request(images: ["/9j/2Q=="])))
+            XCTAssertThrowsError(try profile.validate(request(tools: ["search"])))
+            XCTAssertThrowsError(try profile.validate(request(recipient: "user")))
+        }
+    }
+
+    func testRejectsUnverifiedDraftAndStaleEvents() throws {
+        let frame = Driver.Frame(id: 3, event: .stop, text: nil, generated: 6, cached: 0, proposed: 15, accepted: 0)
+        XCTAssertThrowsError(try frame.validate(id: 3, limit: 8, probe: true))
+        XCTAssertThrowsError(try frame.validate(id: 4, limit: 8, probe: false))
+        XCTAssertThrowsError(try frame.validate(id: 3, limit: 5, probe: false))
+        try frame.validate(id: 3, limit: 8, probe: false)
+        let cached = Driver.Frame(id: 4, event: .stop, text: nil, generated: 6, cached: 1, proposed: 15, accepted: 3)
+        XCTAssertThrowsError(try cached.validate(id: 4, limit: 8, probe: false))
+    }
+}
