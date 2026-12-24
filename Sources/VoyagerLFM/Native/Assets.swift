@@ -10,7 +10,6 @@ struct Assets {
     /// Verifies the local build receipt and model bytes before each launch.
     init(directory: URL, check: () throws -> Void) throws {
         typealias Failure = WorkerProcess.Failure
-        try WorkerResources.checkCapacity(budget: 4 << 30)
         binary = directory.appendingPathComponent("voyager-lfm3")
         let receipt = try String(contentsOf: directory.appendingPathComponent("worker.sha256"), encoding: .utf8)
         let digest = String(receipt.prefix(64))

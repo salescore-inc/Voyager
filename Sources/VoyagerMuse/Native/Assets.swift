@@ -1,6 +1,5 @@
 import Foundation
 import VoyagerRuntime
-import Security
 
 /// Immutable local assets for the qualified Glimmer text-vision profile.
 struct Assets {
@@ -30,22 +29,16 @@ struct Assets {
         positions = Self.checkpoint.appendingPathComponent("pos_embed.bin")
         tokenizer = Self.text.appendingPathComponent("tokenizer.json")
         binary = directory.appendingPathComponent("muse_glimmer_batching_worker")
-        var requirement: SecRequirement?
-        let contents = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent()
-        if directory.standardizedFileURL.path == contents.appendingPathComponent("Resources/Muse").standardizedFileURL.path {
-            let rule = "anchor apple generic and certificate leaf[subject.OU] = \"P5HW7D8529\" and identifier \"jp.salescore.orion.muse\""
-            guard SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess else { throw Failure.signature }
-        } else {
-            try WorkerResources.verify(binary, digest: "e085bf4e67f5ab6ad51aa72ca2322575c9e975124f323858c288929db2770a05", check: check)
-        }
-        var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(binary as CFURL, [], &code) == errSecSuccess,
-              let code, SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess else { throw Failure.signature }
-        try WorkerResources.verify(directory.appendingPathComponent("mlx.metallib"), digest: "0d7017f30b67f25b4ecb8195cb6e5ca4a91c605e79ce5dbb3857713c092716f0", check: check)
         try WorkerResources.verify(tokenizer, digest: "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d", check: check)
         try WorkerResources.verify(Self.text.appendingPathComponent("chat_template.jinja"), digest: "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3", check: check)
         try WorkerResources.verify(positions, digest: "271ebba764adc9076a3ff1afcf04c8d53aecc38ee7484efaa3f13425f8a7f828", check: check)
         try WorkerResources.verify(model, digest: "c44f6c107f40b1b1217e1589aecdfa5c02f4017ee93dc3c05e0737730e022dc4", check: check)
-        try WorkerResources.checkCapacity(budget: 21 << 30)
+    }
+
+    /// Recheck the executable and Metal library even for a private process reset.
+    func verifyRuntime(trust: WorkerTrust, check: () throws -> Void) throws {
+        try trust.verify(binary, check: check)
+        let directory = binary.deletingLastPathComponent()
+        try WorkerResources.verify(directory.appendingPathComponent("mlx.metallib"), digest: "0d7017f30b67f25b4ecb8195cb6e5ca4a91c605e79ce5dbb3857713c092716f0", check: check)
     }
 }

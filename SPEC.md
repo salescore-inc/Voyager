@@ -12,11 +12,11 @@
 
 ## 対象と段階
 
-Swift クライアントの標準接続は Swift Distributed Actors とする。通信ライブラリを先に実装し、実際の推論サービスと ORION の接続は以下の段階で進める。
+Swift クライアントの標準接続は Swift Distributed Actors とする。通信ライブラリを先に実装し、実際の推論サービスとホストアプリの接続は以下の段階で進める。
 
 1. 単体の `voyager serve`、`status`、`chat` と内部クライアント。取得済みの Muse Glimmer 1.5 30B Metal INT4 text、DFlash-2、テキスト生成、逐次出力、取消、明示停止を対象にする。Swift 6.4、SwiftNIO 2.106.1 を検証基準とする。初期実機は M4 Max 36 GiB。管理機構は初版から可変台数に対応し、実機で適合した構成だけを選択する。
 2. 同一 Worker での複数生成と複数 Worker を比較し、合格した構成を追加する。会話 KV、共通入力の先読み、ツール、モデル取得、公開 SDK は各試験を通した単位で有効にする。単一モデルの複製と異なるモデルの同時常駐は別の検証対象とする。
-3. ORION の管理接続は V15、推論の移行は V10 に従う。別 Mac への委譲は将来の拡張で、初版はネットワーク待受・自動転送を行わない。音声合成、埋め込み生成、複数 GPU へのモデル分割は対象外。
+3. ホストアプリの管理接続は V15、推論の移行は V10 に従う。別 Mac への委譲は将来の拡張で、初版はネットワーク待受・自動転送を行わない。音声合成、埋め込み生成、複数 GPU へのモデル分割は対象外。
 
 ## 受け入れ条件
 
@@ -31,12 +31,12 @@ Swift クライアントの標準接続は Swift Distributed Actors とする。
 | V07 | 履歴はクライアントが所有。KV は権限と入力が一致する範囲でだけ再利用する | 会話交替、履歴編集、権限変更、Worker 交替、取消を試し、無効時と内容を比較。再利用時は実際のトークン数を確認 |
 | V08 | ツール承認、実行、業務更新はクライアントの責務 | 未登録、引数不正、重複、取消、途中切断で副作用ゼロ。正常時は対応する ID の結果を次の依頼へ渡す |
 | V09 | 性能の採否条件を測定前に定める | [比較手順](VERIFICATION.md#performance) で単体版と拡張構成の合否を個別に判定。品質・隔離・資源上限の違反を速度で相殺しない |
-| V10 | ORION uses the leased Muse backend for chat, images and tools | 承認、必須ツール、構造化出力、画像、履歴、圧縮、録音中の操作、取消、共通入力の先読みを Debug 版で通し、署名済み配布版も確認 |
+| V10 | The host uses the leased Muse backend for chat, images and tools | 承認、必須ツール、構造化出力、画像、履歴、圧縮、録音中の操作、取消、共通入力の先読みを Debug 版で通し、署名済み配布版も確認 |
 | V11 | メモリと起動枠は起動前にまとめて予約する。起動途中・縮退中・回収待ちも計上する | 最後の空きを二要求で争う。起動失敗、圧迫、二重終了通知、予算縮小時に過剰予約、二重解放、実行中の強制追い出しがない |
 | V12 | 一要求の実行先は高々一つ。障害は当該 Worker と依頼に閉じる | 2 Worker で同じ内部 ID を使い、一方を停止・再起動。旧応答を注入し、他方の結果・セッション・容量が保たれ、送信済み要求が再送されない |
 | V13 | Worker の増減は管理主体だけが決定し、根拠と実効状態を観測できる | 0 → 1 → 複数 → 1 → 0、準備中の停止、連続故障を試す。縮退対象への新規割当、起動の無限反復、内容や秘密値のログ出力がない |
 | V14 | Swift クライアントは別プロセスの distributed actor を Unix domain socket 上で呼び出す。接続を越えて応答を混ぜず、途中切断を成功にせず、自動再送しない | 別プロセスで状態照会、逐次受信、取消、型付きエラーと切断を検査する。HTTP を経由しない |
-| V15 | ORION の GUI 起動で管理サービスへ接続する。同じ利用者の管理主体は一つ。起動直後は Worker 0 で実際の状態を返し、生成要求は unavailable とする | 同時起動、状態照会の先行、初回登録の期限、最終登録解除、起動権の再取得、切断後の再接続、強制終了、既存の独立サービス、古いソケット、異常なパス、実アプリからの状態照会を検査する |
+| V15 | ホストアプリの GUI 起動で管理サービスへ接続する。同じ利用者の管理主体は一つ。起動直後は Worker 0 で実際の状態を返し、生成要求は unavailable とする | 同時起動、状態照会の先行、初回登録の期限、最終登録解除、起動権の再取得、切断後の再接続、強制終了、既存の独立サービス、古いソケット、異常なパス、実アプリからの状態照会を検査する |
 
 ## V14 / V15 management contract
 
@@ -44,7 +44,7 @@ The module owns the Swift namespace. Use VoyagerActors.Service, VoyagerLink.Conn
 
 A verified GUI connection acquires one lease via acquireLease. Only a lease keeps managed mode alive. Read-only status and unregistered sockets must neither end startup nor delay final shutdown. Reject duplicate releases and late registrations. Bound both the first lease wait and each unregistered channel to ten seconds. Bound CLI status, including connection and reply, to ten seconds. An independently run service stays available.
 
-Within one ten-second startup budget, recheck ownership after transient lock contention. On loss of an established lease, ORION makes one automatic recovery attempt per outage. Expose manual retry after failure. Stop on cancellation, never replay inference and never count a process without a validated lease reply. Exercise two clients, idle sockets, status before registration, contention, stalled replies, crash recovery and cancellation.
+Within one ten-second startup budget, recheck ownership after transient lock contention. On loss of an established lease, the host makes one automatic recovery attempt per outage. Expose manual retry after failure. Stop on cancellation, never replay inference and never count a process without a validated lease reply. Exercise two clients, idle sockets, status before registration, contention, stalled replies, crash recovery and cancellation.
 
 ## Managed and standalone Muse inference (V01–06, V14)
 
@@ -62,12 +62,12 @@ The standalone process owns the worker until exit. A failed worker stays offline
 
 ## Conversation reuse (V07, V10)
 
-ORION sends the entire templated input, scoped by conversation and execution permissions.
+The host sends the entire templated input, scoped by conversation and execution permissions.
 Reuse one active session only for that scope on its originating lease. The native worker
 compares actual prompt tokens, including edits. A new owner, image boundary, cancellation
 or incomplete output fences all private checkpoints before subsequent use. Report actual
 reused tokens. Test continuation, edited input, isolation, cancellation and image changes.
-Accept only declared tool recipients and complete calls. ORION validates arguments and owns
+Accept only declared tool recipients and complete calls. The host validates arguments and owns
 approval and execution. Never expose private channels or replay calls after disconnection.
 
 ## Managed worker loss
@@ -154,8 +154,9 @@ Both shipping adapters use one Runtime supervisor per backend under the borrowed
 host lock. Runtime owns the thread, stop signal, verification/launch sequence,
 qualification gate, slot and assignment loop, settlement, retirement, reaping and
 replacement policy. A driver owns native operations, verification rules, protocol
-checks, session isolation requirements and cancellation mechanics. It never owns
-a Pool or retries an assignment. Keep the public API and wire schema unchanged.
+checks, native session handles and cancellation mechanics. V22 governs session isolation. It never owns
+a Pool or retries an assignment. Worker lifecycle transitions remain internal.
+V21 extends the wire schema only for explicit prefix preparation.
 
 * Verify and probe before publishing capacity. Withdraw before teardown on loss
   or cancellation requiring a new worker. Reap before another launch or host return.
@@ -171,6 +172,49 @@ a Pool or retries an assignment. Keep the public API and wire schema unchanged.
 * Exercise both Metal workers under the host lock, including cancellation,
   subsequent requests, images and shutdown. Check the loss policy, lifecycle
   order, and absence of replay with deterministic failures and real processes.
+
+## V21 · Independent host and prefix operation
+
+The original Muse server API accepts the pinned distribution. A host that
+re-signs the executable must explicitly supply its Team ID and signing identifier.
+Verify the Apple anchor and both identifiers, independent of the executable path.
+Preserve model and library digests under either policy. Use library diagnostics.
+The caller owns directory selection and download. Never infer trust from location.
+
+Add optional prefix intent and capability fields to the v1 schema. The Muse
+client checks the peer before submitting a private one-token sample. Require
+tokens only, no conversation, tools, recipient or media. Reject on unsupported
+profiles and legacy servers. Return usage without text. Never infer intent from
+a conversation name. Existing chat and token calls keep their API and wire IDs.
+Hosts using implicit warmup must migrate to the explicit operation when upgrading.
+
+## V22 · Session isolation and capacity
+
+Use the qualified single-worker profile under the host lock. Runtime owns
+session eligibility and one exclusive capacity reservation before every launch,
+including private resets. Check the current Metal and physical limits with the
+backend's cost (21 GiB Muse or 4 GiB LFM) and 4 GiB headroom. Hold until reap,
+release on failed launch, reject competing reservations. Do not charge a live
+worker twice or evict a running generation on reduced headroom. A denied private
+relaunch must fail the assignment without sending it. Preserve V20 loss bounds.
+
+A completed text session belongs to its live lease, exact conversation and
+tool permissions. A warm prefix belongs to its lease only until first use.
+Do not promote private history to a prefix. Isolate images, cancellation,
+refusal, partial replies and disconnect. Stateless adapters never claim KV.
+Check real cached token counts, cold boundaries, cancellation and image
+recognition on both adapters where applicable. Keep native matching in the child.
+
+### V22 admission under transient pressure
+
+A just-reaped process may remain charged to host memory. Reobserve only
+transient physical pressure for up to ten seconds on the supervisor thread
+before launch. Keep the exclusive claim while waiting. Check stop and
+assignment cancellation on each observation, at most 100 ms apart plus
+measurement and scheduling time. Fail immediately on unsupported GPU,
+impossible physical budget, failed measurement or contention. Persistent
+pressure fails closed. No submission occurs while waiting. Test recovery,
+expiry, cancellation, release and absence of replay.
 
 ### V14/V21 socket publication
 

@@ -314,3 +314,52 @@ TLC checked WorkerReplacement with both configurations, reaching 18 managed
 and 9 standalone states without violations. The model covers ordering and
 bounded replacement. Process termination and inference were checked separately
 on hardware. The forced-loss test uses the real exclusive endpoint lock.
+
+## V21–V22 · Host trust, prefix isolation and capacity
+
+Apple M4 Max, 36 GiB, Debug, 2026-12-24. Use the V20 four-suite Xcode
+selection with parallel testing disabled. Set `TEST_RUNNER_VOYAGER_SIGNED_NATIVE`
+to a re-signed runtime directory and supply the independently configured
+`TEST_RUNNER_VOYAGER_SIGNED_TEAM` and `TEST_RUNNER_VOYAGER_SIGNED_ID` for
+NativePrefixTests. The vision suite uses the original distribution. Use
+`timeout 120 swift test -j 3 --filter VoyagerLinkTests` for the transport
+suite because its cross-process fixture needs the SwiftPM test host.
+
+| Contract | Observation |
+|---|---|
+| V21 identity | A re-signed worker failed distribution verification and both mismatched identity checks. The configured identity ran real Metal inference through a leased socket. |
+| V21 intent | Explicit warmup returned usage for one private token, no text, no tool call and no truncation. Missing capability, mixed intent and unsupported LFM prefill were rejected. |
+| V22 isolation | Muse returned blue then red for the edited input in a conversation named `startup`. Native reused-token counts were 544 after warmup, 550 after the edit and 0 in another conversation. Session tests also covered changed permissions, closed leases, empty IDs and images. LFM remains stateless. |
+| V22 budget | Injected capacity checks rejected a second booking and rolled back a failed check. A compatible turn stayed on the same worker. A denied private restart sent nothing and the next explicit request succeeded. This tests a single slot, without exhausting physical memory. |
+| Models | TLC explored 99 distinct states in VoyagerCache and 726 in VoyagerPool with the single-budget configuration above. No violations. These models check logical reuse and ownership. They do not measure Metal allocations. |
+
+The first run reported an unlocalized `invalid` during image recognition.
+A focused rerun passed. Per-model diagnostics on a later run identified
+`unavailable` during the third Muse image. Wired plus compressed pages fell
+from 729,032 to 720,011 within the following second, below the 720,896-page
+ceiling. Qualification also rejected a launch under pressure. Preserve the
+21 GiB plus 4 GiB guard and reobserve transient pressure before spawn.
+CapacityTests exercise eventual admission, persistent denial, cancellation
+and subsequent booking. The original unlocalized error could not be
+attributed conclusively. No JPEG validation or result assertion was relaxed.
+
+A separate lease test observed a socket before chmod. Publish the listener
+only after setting mode 0600. VoyagerLinkTests exercise both the actual
+listener and refusal of a symlink at the staging path. TLC checked Managed
+(47 states) and Standalone (59 states) without violations. OS publication
+and file modes require the native tests.
+
+Final integrated run after both corrections: 44 Xcode tests (8 vision,
+8 Runtime, 23 Muse, 5 LFM) and 5 SwiftPM Link tests passed, no skips.
+These cover both changed adapters, their shared supervisor and transport.
+Both real workers handled images and cancellation and were separately
+interrupted during streaming. The signed Muse path repeated the cache
+counts above. One earlier prefix run ended with a transport cancellation
+under pressure. Its cause could not be isolated independently.
+
+For bidirectional compatibility, run the CLI from 1a10ec6 against the new
+server, then reverse client and server, with the same LFM3-VL-2B runtime.
+Both pairs reported one ready worker and answered Tokyo in Japanese.
+This checks normal v1 chat and status. Extended prefix preparation needs
+an advertising peer. No application upgrade or multi-worker load test
+was performed.

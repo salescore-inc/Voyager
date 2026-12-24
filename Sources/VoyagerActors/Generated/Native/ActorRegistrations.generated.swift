@@ -8,6 +8,7 @@ public enum Registration: SwiftActorSystemBootstrap {
 
     public static func register(in actorSystem: SwiftActorSystem) throws {
         try actorSystem.registerCodec(Bool.self, typeID: ActorTypeID(high: 16069254110702640002, low: 5706500491729596739), codec: .portable())
+        try actorSystem.registerCodec(Bool?.self, typeID: ActorTypeID(high: 15243524792472464881, low: 948752878466856892), codec: .portable())
         try actorSystem.registerCodec(ChatMessage.self, typeID: ActorTypeID(high: 9412056588926816635, low: 14320638662073618864), codec: .portable())
         try actorSystem.registerCodec(GenerationEvent.self, typeID: ActorTypeID(high: 13154188845673556468, low: 13431197797034340391), codec: .portable())
         try actorSystem.registerCodec(GenerationRequest.self, typeID: ActorTypeID(high: 12933743830115386629, low: 8623974162447133002), codec: .portable())

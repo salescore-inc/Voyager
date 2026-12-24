@@ -7,18 +7,25 @@ package enum Prompt {
     package static let model = "muse-glimmer-1.5-30b"
     /// Native session limits and the distinct, preformatted input path.
     package static let capabilities = ModelCapabilities(model: model, contextTokens: 16384,
-        maximumOutputTokens: 1024, maximumTokenInputImages: 8, supportsTokenTools: true)
+        maximumOutputTokens: 1024, maximumTokenInputImages: 8, supportsTokenTools: true, supportsPrefill: true)
     private static let media = MessageImage(maximumEdge: 1024)
 
     /// Applies a conservative one-token-per-UTF-8-byte upper bound before admission.
     package static func prepare(_ request: GenerationRequest) throws(ServiceFailure) -> GenerationRequest {
         guard request.conversationID.utf8.count <= 1024 else { throw .invalidRequest("scope") }
+        let prefix = request.isPrefill == true
+        if prefix {
+            guard request.conversationID.isEmpty, request.maxTokens == 1, !request.tokens.isEmpty,
+                  request.images.isEmpty, request.recipient.isEmpty, request.tools.isEmpty else {
+                throw .invalidRequest("prefill")
+            }
+        }
         if request.tokens.isEmpty {
             guard request.tools.isEmpty, request.recipient.isEmpty else { throw .invalidRequest("input") }
             _ = try transcript(request, date: currentDate())
             return try media.prepare(request, for: capabilities)
         }
-        guard request.model == model, request.messages.isEmpty, !request.conversationID.isEmpty,
+        guard request.model == model, request.messages.isEmpty, prefix || !request.conversationID.isEmpty,
               request.tokens.count <= 8192, request.tokens.allSatisfy({ (0..<201088).contains($0) }),
               (1...8192).contains(request.maxTokens), request.tools.count <= 256,
               request.tools.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 128 && !["user", "self", "commentary"].contains($0) }),

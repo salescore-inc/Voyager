@@ -21,6 +21,9 @@ public struct GenerationRequest: Codable, Sendable {
     /// Zero-based user message owning the JPEG. Nil preserves final-turn binding.
     public let imageMessageIndex: Int?
 
+    /// Only the explicit prefix operation sets this field. Absent on legacy inputs.
+    public let isPrefill: Bool?
+
     /// Creates a transcript or an already templated request.
     public init(id: String, cancellationKey: String, model: String, messages: [ChatMessage], maxTokens: Int,
                 conversationID: String = "", tokens: [Int] = [], images: [String] = [],
@@ -33,7 +36,8 @@ public struct GenerationRequest: Codable, Sendable {
     /// Explicit placement is reserved for peers advertising the extension.
     package init(id: String, cancellationKey: String, model: String, messages: [ChatMessage], maxTokens: Int,
                  conversationID: String = "", tokens: [Int] = [], images: [String] = [],
-                 tools: [String] = [], recipient: String = "", imageMessageIndex: Int?) {
+                 tools: [String] = [], recipient: String = "", imageMessageIndex: Int?, isPrefill: Bool? = nil) {
+        self.isPrefill = isPrefill
         self.imageMessageIndex = imageMessageIndex
         self.conversationID = conversationID
         self.tokens = tokens

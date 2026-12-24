@@ -9,6 +9,9 @@ final class ProfileTests: XCTestCase {
         let good = GenerationRequest(id: "a", cancellationKey: "k", model: profile.rawValue,
                                      messages: [.system("concise"), .user("A"), .assistant("B"), .user("C")], maxTokens: 100)
         _ = try profile.prepare(good)
+        XCTAssertNotEqual(profile.capabilities.supportsPrefill, true)
+        XCTAssertThrowsError(try profile.prepare(.init(id: "p", cancellationKey: "key", model: profile.rawValue,
+            messages: [.user("hi")], maxTokens: 1, imageMessageIndex: nil, isPrefill: true)))
         XCTAssertEqual(Profile.allCases, [.vision])
         XCTAssertNil(Profile(rawValue: "lfm3-1.7b"))
         XCTAssertThrowsError(try profile.prepare(.init(id: "a", cancellationKey: "k", model: "lfm3-1.7b",

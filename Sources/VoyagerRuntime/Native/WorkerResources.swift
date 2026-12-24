@@ -23,7 +23,7 @@ package enum WorkerResources {
     }
 
     /// Checks the single admission under the host lock, including existing wired GPU allocations.
-    package static func checkCapacity(budget: UInt64) throws {
+    static func hasCapacity(budget: UInt64) throws -> Bool {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: stats) / MemoryLayout<integer_t>.stride)
         let host = mach_host_self()
@@ -35,8 +35,10 @@ package enum WorkerResources {
             }
         }
         let reserved = (UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)) * UInt64(getpagesize())
+        let physical = ProcessInfo.processInfo.physicalMemory
         guard result == KERN_SUCCESS, let gpu = MTLCreateSystemDefaultDevice(),
-              gpu.recommendedMaxWorkingSetSize >= budget,
-              ProcessInfo.processInfo.physicalMemory >= reserved + budget + (4 << 30) else { throw Failure.capacity }
+              gpu.recommendedMaxWorkingSetSize >= budget, physical >= budget,
+              physical - budget >= (4 << 30) else { throw Failure.capacity }
+        return reserved <= physical - budget - (4 << 30)
     }
 }

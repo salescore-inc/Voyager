@@ -32,7 +32,7 @@ hf download mlx-community/Muse-Glimmer-1.5-30B-MLX-4bit \
   --cache-dir "$HOME/.cache/huggingface/hub"
 ```
 
-Voyager は起動時にファイルの整合性とメモリ余力を確認します。[起動条件](Sources/VoyagerMuse/Native/Assets.swift)は Metal の推奨ワーキングセットが 21 GiB 以上、物理メモリから固定メモリと圧縮メモリを引いた残りが 25 GiB 以上です。
+Voyager は起動時にファイルの整合性とメモリ余力を確認します。[起動条件](Sources/VoyagerRuntime/Native/WorkerResources.swift)は Metal の推奨ワーキングセットが 21 GiB 以上、物理メモリから固定メモリと圧縮メモリを引いた残りが 25 GiB 以上です。
 
 </details>
 
@@ -158,7 +158,30 @@ try await Connection.withService(at: path) { service in
 
 ### Muse で会話を続ける
 
-同じ接続で `conversationID` を維持し、毎回の要求に会話履歴を含めてください。テキスト生成が正常に完了すると、次の入力と共通する先頭部分の KV キャッシュを再利用できます。接続や会話を切り替えた場合と、画像を含む要求ではキャッシュが破棄されます。
+同じ接続で `conversationID` を維持し、毎回の要求に会話履歴を含めてください。テキスト生成が正常に完了すると、次の入力と共通する先頭部分の KV キャッシュを再利用できます。接続・会話・利用可能なツールを切り替えた場合と、画像を含む要求ではキャッシュが破棄されます。空の会話 ID と名前付きの会話は別々に扱います。
+
+### Muse の共通入力を事前に読み込む
+
+接続の利用権を取得した後、会話を始める前に、次の会話と共有できる先頭のトークン列だけを渡します。通常の会話 ID に特別な意味はありません。
+
+```swift
+let prefix = PrefixRequest(id: UUID().uuidString, cancellationKey: UUID().uuidString, tokens: tokens)
+try await service.begin(prefill: prefix)
+let event = try await service.next(prefix.id)
+```
+
+`VoyagerMuse` の [PrefixRequest](Sources/VoyagerMuse/Text/PrefixRequest.swift) は対応状況を照会します。未対応のサーバーには送信せず、`invalidRequest("prefill")` を返します。正常終了時は `.result` で使用量だけが届きます。内部で生成する 1 トークンは表示されません。次の会話と同じ接続を維持し、実際に再利用されたトークン数は次の `TokenRequest` の結果の `cached` で確認してください。
+
+### 再署名した Muse ワーカーを組み込む
+
+配布元のバイナリを使う場合は従来の `serve(at:directory:managed:)` が署名と固定ハッシュを照合します。ホストが再署名する場合は、ビルド設定で信頼したチーム ID と署名識別子を指定します。検査対象のファイルから信頼条件を自動取得しないでください。
+
+```swift
+try await VoyagerMuse.Server.serve(at: endpoint, directory: directory, managed: true,
+                                   trust: .signed(teamID: teamID, identifier: identifier))
+```
+
+モデルと Metal ライブラリはどちらの経路でも固定ハッシュで検証します。起動枠とメモリは子プロセスの起動ごとに確保し、終了を確認してから解放します。
 
 ## 実行時の動作
 

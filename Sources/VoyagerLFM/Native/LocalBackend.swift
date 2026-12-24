@@ -19,7 +19,8 @@ struct LocalBackend: Backend {
 
     /// Supplies verified native inputs. Runtime owns cancellation, recovery and slot transitions.
     func run(lock: Int32) async {
-        await WorkerSupervisor.run(pool: pool, mode: .standalone(reportZeroOnExit: false), report: { _, reason in
+        await WorkerSupervisor.run(pool: pool, mode: .standalone(reportZeroOnExit: false),
+                                   profile: .init(bytes: 4 << 30, cache: .stateless), report: { _, reason in
             FileHandle.standardError.write(Data("LFM3 offline: \(reason)\n".utf8))
         }) { check in
             let assets = try Assets(directory: directory, check: check)

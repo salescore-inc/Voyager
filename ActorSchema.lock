@@ -159,6 +159,26 @@
       }
     },
     {
+      "canonicalType" : "Swift.Optional<Swift.Bool>",
+      "cases" : [
+
+      ],
+      "fields" : [
+
+      ],
+      "reservedCaseIDs" : [
+
+      ],
+      "reservedFieldIDs" : [
+
+      ],
+      "sourceType" : "Bool?",
+      "typeID" : {
+        "high" : 15243524792472464881,
+        "low" : 948752878466856892
+      }
+    },
+    {
       "canonicalType" : "VoyagerActors.ChatMessage",
       "cases" : [
         {
@@ -367,6 +387,12 @@
           "isOptional" : true,
           "sourceName" : "imageMessageIndex",
           "type" : "Int?"
+        },
+        {
+          "fieldID" : 12,
+          "isOptional" : true,
+          "sourceName" : "isPrefill",
+          "type" : "Bool?"
         }
       ],
       "reservedCaseIDs" : [
@@ -547,6 +573,12 @@
           "isOptional" : false,
           "sourceName" : "supportsTokenTools",
           "type" : "Bool"
+        },
+        {
+          "fieldID" : 11,
+          "isOptional" : true,
+          "sourceName" : "supportsPrefill",
+          "type" : "Bool?"
         }
       ],
       "reservedCaseIDs" : [

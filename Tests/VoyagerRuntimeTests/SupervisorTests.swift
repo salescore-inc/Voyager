@@ -36,11 +36,12 @@ final class SupervisorTests: XCTestCase {
             case "cancel":
                 job.finish(.success(.cancelled))
                 return .recycleAfterCancellation
-            case "refuse": return .rejected(.interrupted, retain: false)
-            case "prefill": return .finished(.completed, user: false)
+            case "refuse": return .rejected(.interrupted)
+            case "prefill": return .finished(.completed)
+            case "aborted": return .finished(.cancelled)
             case "lost-race", "drained":
                 job.finish(.success(.cancelled))
-                return .finished(.completed, retention: job.request.id == "drained" ? .stateless : .session)
+                return .finished(.completed)
             default: throw WorkerProcess.Failure.exited
             }
         }
@@ -50,7 +51,9 @@ final class SupervisorTests: XCTestCase {
         let record = Record()
         let pool = Pool { $0 }
         let task = Task {
-            await WorkerSupervisor.run(pool: pool, mode: .managed, report: { _, _ in }) { _ in
+            await WorkerSupervisor.run(pool: pool, mode: .managed,
+                                       profile: .init(bytes: 1, cache: ids.contains("drained") ? .stateless : .conversation),
+                                       capacity: WorkerCapacity { _ in true }, report: { _, _ in }) { _ in
                 record.append("verify")
                 return { Probe(record, failProbe: failProbe) }
             }
@@ -67,11 +70,11 @@ final class SupervisorTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(2))
             }
             try await session.begin(.init(id: id, cancellationKey: "key", model: "test",
-                                          messages: [.user("question")], maxTokens: 5))
+                                          messages: [.user("question")], maxTokens: 5, imageMessageIndex: nil, isPrefill: id == "prefill" || id == "aborted"))
             do {
                 let event = try await session.next(id)
                 XCTAssertEqual(event, id == "prefill" ? .completed : .cancelled)
-                XCTAssertTrue(["cancel", "lost-race", "drained", "prefill"].contains(id))
+                XCTAssertTrue(["cancel", "lost-race", "drained", "prefill", "aborted"].contains(id))
             } catch {
                 XCTAssertEqual(error, .interrupted)
                 XCTAssertTrue(["first", "second", "refuse"].contains(id))
@@ -98,6 +101,13 @@ final class SupervisorTests: XCTestCase {
         let events = try await run(["first", "drained", "second"])
         let attempt = ["verify", "launch", "probe"]
         let expected = attempt + ["first", "reap"] + attempt + ["drained", "second", "reap"]
+        XCTAssertEqual(events, expected)
+    }
+
+    func testNativeCancellationCannotSeedConversation() async throws {
+        let events = try await run(["first", "aborted", "second"])
+        let attempt = ["verify", "launch", "probe"]
+        let expected = attempt + ["first", "reap"] + attempt + ["aborted", "reap", "launch", "second", "reap"]
         XCTAssertEqual(events, expected)
     }
 

@@ -10,9 +10,21 @@ package final class WorkerSupervisor {
         case standalone(reportZeroOnExit: Bool)
     }
 
+    /// The backend declares its native state and measured per-process memory requirement.
+    package struct Profile: Sendable {
+        package enum Cache: Sendable { case stateless, conversation }
+        let bytes: UInt64
+        let cache: Cache
+
+        package init(bytes: UInt64, cache: Cache) {
+            self.bytes = bytes
+            self.cache = cache
+        }
+    }
+
     /// A driver factory bound to verified assets and the host's borrowed lock.
     package typealias Launch = () throws -> any WorkerDriver
-    /// Performs a fresh integrity and capacity check before qualification.
+    /// Verifies backend inputs before reservation and qualification.
     package typealias Preparation = @Sendable (_ check: @escaping () throws -> Void) throws -> Launch
     /// Receives a stage name and a content-free error category.
     package typealias Report = @Sendable (String, String) -> Void
@@ -30,20 +42,27 @@ package final class WorkerSupervisor {
     private let pool: Pool
     private let stop: Stop
     private let mode: Mode
+    private let profile: Profile
+    private let capacity: WorkerCapacity
+    private var reservation: WorkerCapacity.Reservation?
+    private var scope: SessionScope?
     private var driver: (any WorkerDriver)?
     private var stage = Stage.assets
     private var replacementAvailable = true
 
     private enum Stage: String { case assets, qualification, serving }
 
-    private init(pool: Pool, mode: Mode, stop: Stop) {
+    private init(pool: Pool, mode: Mode, stop: Stop, profile: Profile, capacity: WorkerCapacity) {
+        self.capacity = capacity
+        self.profile = profile
         self.pool = pool
         self.mode = mode
         self.stop = stop
     }
 
     /// Waits for optional host assets, then joins the dedicated thread before returning the lock.
-    package static func run(pool: Pool, mode: Mode, ready: @Sendable () -> Bool = { true },
+    package static func run(pool: Pool, mode: Mode, profile: Profile,
+                            capacity: WorkerCapacity = .local, ready: @Sendable () -> Bool = { true },
                             report: @escaping Report, prepare: @escaping Preparation) async {
         defer {
             switch mode {
@@ -60,7 +79,7 @@ package final class WorkerSupervisor {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 Thread.detachNewThread {
                     defer { continuation.resume() }
-                    let supervisor = WorkerSupervisor(pool: pool, mode: mode, stop: stop)
+                    let supervisor = WorkerSupervisor(pool: pool, mode: mode, stop: stop, profile: profile, capacity: capacity)
                     supervisor.supervise(prepare, report: report)
                 }
             }
@@ -87,6 +106,25 @@ package final class WorkerSupervisor {
         }
     }
 
+    /// Book before spawning, including after a private session reset.
+    private func start(_ launch: Launch, for job: Generation? = nil) throws {
+        func check() throws {
+            try stop.check()
+            if job?.cancelled == true { throw CancellationError() }
+        }
+        let ticket = try capacity.reserve(bytes: profile.bytes, checkCancellation: check)
+        try check()
+        driver = try launch()
+        reservation = ticket
+    }
+
+    /// The synchronous driver destructor joins the child before releasing its budget.
+    private func reap() {
+        scope = nil
+        driver = nil
+        reservation = nil
+    }
+
     /// Borrow the initial driver for the probe only, so a later reset can release it.
     private func qualify() throws {
         guard let driver else { throw WorkerProcess.Failure.exited }
@@ -99,8 +137,8 @@ package final class WorkerSupervisor {
         let launch = try prepare(stop.check)
         try stop.check()
         stage = .qualification
-        defer { driver = nil }
-        driver = try launch()
+        defer { reap() }
+        try start(launch)
         try stop.check()
         try qualify()
         try stop.check()
@@ -117,7 +155,7 @@ package final class WorkerSupervisor {
     /// Keeps private cache resets inside a qualified slot and fault replacement outside it.
     private func step(slot: UUID, launch: Launch) throws -> Bool {
         let job = pool.assignment(for: slot)
-        if driver?.canReuse(for: job) == false { driver = nil }
+        if scope?.allows(job) == false { reap() }
         guard let job else {
             if let driver { try driver.pollIdle() }
             else { Thread.sleep(forTimeInterval: 0.05) }
@@ -128,29 +166,45 @@ package final class WorkerSupervisor {
             return false
         }
         try stop.check()
-        if driver == nil { driver = try launch() }
+        if driver == nil {
+            do { try start(launch, for: job) }
+            catch is CancellationError where job.cancelled {
+                pool.release(slot, generation: job, result: .cancelled)
+                return false
+            } catch WorkerProcess.Failure.capacity {
+                pool.reject(slot, generation: job, failure: .unavailable)
+                return false
+            }
+        }
         try stop.check()
         guard let outcome = try driver?.execute(job) else { throw WorkerProcess.Failure.exited }
         switch outcome {
         case .recycleAfterCancellation:
             guard job.cancelled else { throw WorkerProcess.Failure.protocolViolation }
             return true
-        case .rejected(let failure, let retain):
-            if !retain { driver = nil }
+        case .rejected(let failure):
+            if profile.cache == .conversation { reap() }
             pool.reject(slot, generation: job, failure: failure)
-        case .finished(let result, let retention, let user):
-            if case .text = result { throw WorkerProcess.Failure.protocolViolation }
-            if retention == .discard { driver = nil }
-            let eligible = user && !job.lifetime.ended
-            let committed = pool.release(slot, generation: job, result: result)
-            if !committed && retention == .session { driver = nil }
-            if committed && eligible {
-                switch result {
-                case .completed: replacementAvailable = true
-                case .result(let value) where !value.truncated: replacementAvailable = true
-                default: break
+        case .finished(let result):
+            let completed: Bool
+            switch result {
+            case .text: throw WorkerProcess.Failure.protocolViolation
+            case .completed: completed = true
+            case .result(let usage): completed = !usage.truncated
+            default: completed = false
+            }
+            let prefix = job.request.isPrefill == true
+            let eligible = !job.cancelled && !job.lifetime.ended
+            if profile.cache == .conversation {
+                if eligible && job.request.images.isEmpty && completed {
+                    scope = SessionScope(job)
+                } else {
+                    reap()
                 }
             }
+            let committed = pool.release(slot, generation: job, result: result)
+            if !committed && scope != nil { reap() }
+            if committed && eligible && completed && !prefix { replacementAvailable = true }
         }
         return false
     }

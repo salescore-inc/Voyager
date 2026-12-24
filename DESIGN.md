@@ -2,11 +2,11 @@
 
 設計案 0.3　[要求と合格条件](SPEC.md) ・ [実験と検証範囲](VERIFICATION.md)
 
-## 現在の実装（V14・V15）
+## 現在の実装（V14〜V22）
 
 ```mermaid
 flowchart LR
-  G[ORION] --> C[VoyagerLink.ManagedClient]
+  G[Host application] --> C[VoyagerLink.ManagedClient]
   C -->|acquireLease| A[VoyagerActors.Service]
   P[voyager status] -->|status| A
   A --> M[ManagementSession]
@@ -15,19 +15,26 @@ flowchart LR
   G -->|推論| C
   T[voyager chat] --> A
   M -->|推論| B[Pool]
-  B --> D[Muse Driver]
-  D --> N[Metal worker]
+  B --> S[WorkerSupervisor]
+  S --> R[WorkerCapacity]
+  S --> F[SessionScope]
+  S --> D[Muse Driver]
+  S --> V[LFM Driver]
+  D --> N[Muse Metal worker]
+  V --> W[LFM Metal worker]
 ```
 
 起動・接続は末尾の管理接続契約を参照。単体版の serve --muse と chat は末尾の実装範囲を参照。複数ワーカーの自動配置、HTTP、KV共有は将来の設計。
 
 ## 1. 一つの管理主体と 0〜N 個の Worker
 
+以下の複数個体に関する記述は拡張設計。現在の実行条件は V20〜V22 の単一個体構成を参照。
+
 クライアントはモデル名と必要な機能を指定する。どの Worker を起動し、どこで計算するかは Voyager が決める。ある機種で同時実行が一件しか許されなくても、同じ API と管理機構を使う。
 
 ```mermaid
 flowchart TB
-  C["CLI / ORION"] -->|"VoyagerLink · Unix socket"| API["SwiftNIO · Distributed Actors"]
+  C["CLI / Host"] -->|"VoyagerLink · Unix socket"| API["SwiftNIO · Distributed Actors"]
   subgraph Service["voyager serve · 1 user / 1 process"]
     API --> R["Runtime actor · 要求の確定と割当"]
     R <--> S["Scheduler · 次の要求と候補を選ぶ"]
@@ -44,7 +51,7 @@ flowchart TB
   P & Q --> G["共通の Metal GPU / 統合メモリ"]
 ```
 
-**管理の単位**はユーザー、**障害の単位**は Worker、**実行の単位**は生成枠。Worker はローカルの推論処理に集中する。他の Worker、優先度、ORION のプロジェクト、ツール認証情報を知らない。共通 GPU で計算するため、プロセスを増やすと処理量が増えるとは仮定しない。
+**管理の単位**はユーザー、**障害の単位**は Worker、**実行の単位**は生成枠。Worker はローカルの推論処理に集中する。他の Worker、優先度、アプリのプロジェクト、ツール認証情報を知らない。共通 GPU で計算するため、プロセスを増やすと処理量が増えるとは仮定しない。
 
 ## 2. 実装境界と所有者
 
@@ -92,7 +99,7 @@ Sources/
 
 ### 管理主体の寿命
 
-`voyager serve --muse <native-directory>` は前景で起動し、固定したモデルの準備を直ちに要求する。`voyager status` と `voyager chat` は既存サーバーに接続する。ORION の管理モードは、同一ユーザーの互換サーバーがない時だけ起動する。独立起動したサーバーは起動者が停止する。管理モードでは初回登録待ちの満了か最後の利用登録解除で停止する。状態照会は常駐理由に含めない。
+`voyager serve --muse <native-directory>` は前景で起動し、固定したモデルの準備を直ちに要求する。`voyager status` と `voyager chat` は既存サーバーに接続する。ホストアプリの管理モードは、同一ユーザーの互換サーバーがない時だけ起動する。独立起動したサーバーは起動者が停止する。管理モードでは初回登録待ちの満了か最後の利用登録解除で停止する。状態照会は常駐理由に含めない。
 
 1. 起動ディレクトリに依存しないユーザー専用の固定ディレクトリを使用。スコープ内の同じロックファイルを開き、排他 `flock` を非ブロッキングで取得する。競合相手は状態を照会し、互換性違い・起動中・旧個体残存を区別できない場合は起動権なしと返す。ロックの再作成、別ソケットでの迂回、PID だけを根拠にした停止をしない。
 2. 管理主体の生存中は同じロックを保持する。子の起動ごとに `posix_spawn` のファイル操作で同じオープン済み記述子を専用 FD へ `dup2` する。標準入出力とロック以外は継承させない。子は再取得・明示解除せず終了まで保持する。親も `LOCK_UN` やファイル削除で解放しない。全所有者の close で解放する。実機で保持を確認できないバックエンドは起動対象外。
@@ -216,7 +223,7 @@ sequenceDiagram
 
 会話 ID だけを再利用権として扱わない。履歴編集時は一致を証明できる先頭まで戻す。証明できないときは KV を捨て、完全な履歴から計算する。個体間で KV をコピーしない。同じ会話への並行更新は直列化し、クライアントの履歴版が古い場合は競合を返す。予約中のセッションは追い出さない。
 
-単体試験は KV 無効を基準とする。個体ごとにセッション数・KV 費用・実際の `reused_prompt_tokens` を記録する。準備用の生成成功と共通入力の再利用成功は別に表示する。初回からの再利用は、ORION が共有可能な入力を登録できるようになり、単体・複数個体の隔離試験を通した構成で有効にする。
+単体試験は KV 無効を基準とする。個体ごとにセッション数・KV 費用・実際の `reused_prompt_tokens` を記録する。準備用の生成成功と共通入力の再利用成功は別に表示する。共通入力は V21 の明示操作で登録する。利用権をまたぐ共有は行わない。
 
 ## 7. ローカル API と操作
 
@@ -285,11 +292,11 @@ VoyagerMuse の内部だけで特定版の多重化プロトコルを扱う。�
 - 断片をまたぐ制御記号を保持し、Muse の出力形式を状態機械で解釈する。本文と確定した区間だけを送る。内部推論・制御記号・途中のツール引数を本文に出さない。一括と逐次で同じ解析器を使う。
 - ツール対応時は完結した呼び出しの名前、ID、引数の形式と宣言への適合を確認してから返す。権限と実行済み ID の確認はクライアント側で行う。実行中は推論枠を解放し、結果を含む次の要求で再開する。
 
-## 9. ORION への接続条件
+## 9. ホストアプリへの接続条件
 
 The signed helper owns inference. The GUI validates structured output and required tool arguments before publishing a result. Unsupported recipients and invalid output fail explicitly.
 
-単体 CLI → Swift クライアント → ORION の Debug 比較 → 署名済み配布版の独立環境試験の順で検証する。サーバーとアプリの依存グラフを分離し、SDK 接続時にはアプリ側の NIO 解決結果も検査する。同梱時は両エンジンを同時に先読みしない。切替前に旧エンジンの解放を確認し、障害時に利用者の入力を別エンジンへ自動転送しない。
+単体 CLI → Swift クライアント → ホストアプリの Debug 比較 → 署名済み配布版の独立環境試験の順で検証する。サーバーとアプリの依存グラフを分離し、SDK 接続時にはアプリ側の NIO 解決結果も検査する。同梱時は両エンジンを同時に先読みしない。切替前に旧エンジンの解放を確認し、障害時に利用者の入力を別エンジンへ自動転送しない。
 
 ### 管理接続（V15）
 
@@ -298,18 +305,18 @@ CLI → ManagedClient.status → Connection → Service.status → ServiceStatus
 
 ManagedLifetime serializes admission, registration, timeout and disconnection. Up to 64 channels share one listener. A channel is pending until its authenticated lease RPC. Its deadline and the host's first-lease deadline follow SPEC V15. Lease acquisition is idempotent per channel. Disconnect removes that channel exactly once. On initial expiry with no lease or loss of the last lease, stop accepting and close pending channels. A standalone listener only expires pending channels. A CLI probe cannot acquire a lease by reading status.
 
-ManagedClient starts at most one child at a time. After a lock conflict it checks for a running socket and available ownership with bounded backoff within the original deadline. Each reconnection creates a fresh actor system and lease. ORION owns recovery policy. The explicit bootstrap registers Service before resolution. The generator omits automatic reverse registration and shortens module-local symbols without rewriting wire identifiers. Update both peers together.
+ManagedClient starts at most one child at a time. After a lock conflict it checks for a running socket and available ownership with bounded backoff within the original deadline. Each reconnection creates a fresh actor system and lease. The host owns reconnection policy. The explicit bootstrap registers Service before resolution. The generator omits automatic reverse registration and shortens module-local symbols without rewriting wire identifiers. Update both peers together.
 
 
 ### Managed and standalone inference
 
-ORION → leased Service → Pool → single driver thread → Muse Glimmer text-vision + DFlash-2.
+Host → leased Service → Pool → Runtime supervisor → Muse driver → Muse Glimmer text-vision + DFlash-2.
 The same backend serves the standalone CLI. The host lock outlives the native process.
 
 | Owner | State and transitions | Verification |
 |---|---|---|
 | Pool | One slot reserved through drain. Lease shutdown invalidates reuse and cancels outstanding work. | Admission and disconnect tests |
-| Driver | Empty → open → complete → reuse on matching lease and conversation. Native checkpoints are process-wide, so fence owner changes and unsafe results by retiring the child before any subsequent send. Images use isolated state. | Cache model and native token counts |
+| Runtime | Empty → open → complete → reuse on matching lease, conversation and tool set. Native checkpoints are process-wide, so fence owner changes and unsafe results by retiring the child before any subsequent send. Images use isolated state. | Cache model and native token counts |
 | Worker | One session, 16384 total tokens, four prefix entries at 512-token intervals. Native token comparison bounds reuse to the matching prefix. | Native continuation and edits |
 | Parser | Private, user or declared tool recipient → bounded response. Only known control markers delimit messages. A rejected response retires the native session, not the slot. | Fragmentation, literal markers, tools and cancellation tests |
 
@@ -404,7 +411,30 @@ only the stop bit. Never hold it across I/O. Use a per-iteration autorelease poo
 No process crosses an attempt boundary. Native I/O bounds and managed asset
 waiting remain unchanged. At final exit, managed Muse and LFM report unavailable.
 Standalone Muse preserves its observable zero-slot status. Management leases,
-cache matching, backend-specific trust and memory budgets keep their owners.
+native token matching and backend-specific verification remain separate. V21–22 define trust selection, cache isolation and capacity.
+
+### V21–22 · Host and qualified single-worker profile
+
+| Boundary | Owner and flow | Verification |
+|---|---|---|
+| Server → executable | Host supplies directory and optional signing identity. Muse checks the selected policy and pinned files. Paths never grant trust. | Original binary, signed copy, wrong identity |
+| Client → lease | Capability → explicit prefix intent → private sample → usage. Absent fields keep legacy generation semantics. | Schema compatibility, socket and Metal |
+| Lease → supervisor | Runtime tracks a prefix or conversation on one process. The driver knows the native session handle only. | Cache model, session fences and native usage |
+| Host lock → launch → reap | Runtime reserves the single qualified slot and memory together, before every spawn. Release after child destruction even on throw. | Pool model, competing reservations, denied relaunch, loss |
+
+The single-worker specialization of sections 3–5 uses the supervisor thread for
+ordered transitions and a mutex for synchronous reservation. No lock spans I/O.
+Startup and replacement fail closed on insufficient capacity. A private relaunch
+denial leaves the verified slot available for a later explicit request. Multi-worker
+scaling remains subject to independent hardware qualification under V01–06.
+
+Physical pressure can outlast process exit. On M4 Max the post-reap
+wired plus compressed count fell from 729,032 to 720,011 pages across the
+next second, crossing the 720,896-page ceiling. Use the ten-second startup
+observation window as an upper bound and the existing 100 ms idle poll
+cadence. Each observation precedes spawn, outside the mutex. No worker,
+probe or input is retried. In the Pool model, waiting leaves worker state
+unchanged while pressure can change. Only a successful check allows Reserve.
 
 The host binds a sibling socket within the private directory, checks ownership
 and type, sets mode 0600 and renames it exclusively to the public endpoint.

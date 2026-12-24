@@ -7,7 +7,7 @@ protocol Worker: AnyObject {
     /// Launches one process after its inputs have been verified.
     typealias Launcher = () throws -> any Worker
     /// Verifies the worker's inputs, calling `check` often enough to keep stopping bounded.
-    typealias Preparation = @Sendable (_ check: () throws -> Void) throws -> Launcher
+    typealias Preparation = @Sendable (_ check: @escaping () throws -> Void) throws -> Launcher
 
     /// Whether the worker announced the qualified speculative decoder.
     var dflash: Bool { get }

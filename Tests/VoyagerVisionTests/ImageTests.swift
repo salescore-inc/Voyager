@@ -165,12 +165,12 @@ final class ImageTests: XCTestCase {
                     (try Self.jpeg(red: true, width: 480, height: 320, rotated: true), "blue", true),
                     (blue, "blue", false)
                 ]
-                for (image, expected, rotated) in cases {
+                for (index, item) in cases.enumerated() {
+                    let (image, expected, rotated) = item
                     let request = rotated ? GenerationRequest(id: "rotated", cancellationKey: "cancel", model: model,
                         messages: [.user("What color is the left half of this image? Answer in one word.")],
                         maxTokens: 32, images: [image]) : Self.request(model, images: [image])
-                    try await session.begin(request)
-                    let reply = try await Self.read(session, id: request.id)
+                    let reply = try await Self.recognize(session, request: request, label: "image \(index)")
                     XCTAssertEqual(reply.1, .completed, model)
                     let color = reply.0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
                     XCTAssertEqual(color, expected, model)
@@ -179,11 +179,25 @@ final class ImageTests: XCTestCase {
                     messages: [.user("Remember this picture.", image: bytes), .assistant("OK."),
                                .user("What color was the image? Answer in one word.")], maxTokens: 32)
                 let history = try chat.encoded(for: status.capabilities)
-                try await session.begin(history)
-                let (answer, terminal) = try await Self.read(session, id: chat.id)
+                let (answer, terminal) = try await Self.recognize(session, request: history, label: "history")
                 XCTAssertEqual(terminal, .completed, model)
                 XCTAssertEqual(answer.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)), "blue", model)
             }
+        }
+    }
+
+    /// Identify the failing stage independently of decoder errors caught by earlier negative tests.
+    private static func recognize(_ session: any InferenceSession, request: GenerationRequest,
+                                  label: String) async throws -> (String, GenerationEvent) {
+        do { try await session.begin(request) }
+        catch {
+            XCTFail("\(request.model) \(label) admission failed: \(error)")
+            throw error
+        }
+        do { return try await read(session, id: request.id) }
+        catch {
+            XCTFail("\(request.model) \(label) generation failed: \(error)")
+            throw error
         }
     }
 

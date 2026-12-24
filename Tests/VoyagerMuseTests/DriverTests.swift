@@ -13,7 +13,8 @@ final class DriverTests: XCTestCase {
         let mode: WorkerSupervisor.Mode = managed ? .managed : .standalone(reportZeroOnExit: true)
         let prepare = Driver.preparation { _ in { ScriptedWorker() } }
         let driver = Task {
-            await WorkerSupervisor.run(pool: pool, mode: mode, report: { _, _ in }, prepare: prepare)
+            await WorkerSupervisor.run(pool: pool, mode: mode, profile: .init(bytes: 1, cache: .conversation),
+                                       capacity: WorkerCapacity { _ in true }, report: { _, _ in }, prepare: prepare)
         }
         defer {
             driver.cancel()
@@ -156,7 +157,8 @@ final class DriverTests: XCTestCase {
                     }
                     return { ScriptedWorker() }
                 }
-                await WorkerSupervisor.run(pool: pool, mode: .managed, report: { _, _ in }, prepare: prepare)
+                await WorkerSupervisor.run(pool: pool, mode: .managed, profile: .init(bytes: 1, cache: .conversation),
+                                       capacity: WorkerCapacity { _ in true }, report: { _, _ in }, prepare: prepare)
             }
             for await _ in started.stream {}
             group.cancelAll()

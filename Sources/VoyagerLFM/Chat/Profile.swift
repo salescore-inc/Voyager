@@ -13,6 +13,7 @@ public enum Profile: String, Sendable, CaseIterable {
 
     /// Checks the transcript before the pool reserves its slot.
     func prepare(_ request: GenerationRequest) throws(ServiceFailure) -> GenerationRequest {
+        guard request.isPrefill != true else { throw .invalidRequest("prefill") }
         guard request.model == rawValue else { throw .invalidRequest("model") }
         guard (1...capabilities.maximumOutputTokens).contains(request.maxTokens) else { throw .invalidRequest("maxTokens") }
         guard request.tokens.isEmpty, request.tools.isEmpty, request.recipient.isEmpty,

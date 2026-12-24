@@ -45,7 +45,6 @@ final class Driver: WorkerDriver {
 
     private let child: any Worker
     private let checkStop: () throws -> Void
-    private var scope: (lease: Generation.Lifetime, conversation: String)?
     private var session = ""
     private var serial = 0
 
@@ -81,17 +80,6 @@ final class Driver: WorkerDriver {
         session = ""
     }
 
-    /// Native prefix checkpoints outlive named sessions. Fence lease and image boundaries.
-    func canReuse(for job: Generation?) -> Bool {
-        guard let scope else { return true }
-        guard !scope.lease.ended else { return false }
-        guard let job else { return true }
-        let request = job.request
-        let conversation = request.conversationID.isEmpty ? "standalone" : request.conversationID
-        return scope.lease === job.lifetime && request.images.isEmpty
-            && (scope.conversation.isEmpty || scope.conversation == conversation)
-    }
-
     func pollIdle() throws {
         if try child.pollFrame(milliseconds: 100) != nil { throw Failure.protocolViolation }
     }
@@ -117,23 +105,11 @@ final class Driver: WorkerDriver {
                 failure = delivery
             default: throw error
             }
-            Logger(subsystem: "jp.salescore.orion.voyager", category: "worker")
-                .error("Rejected request operation=\(self.serial, privacy: .public) reason=\(reason, privacy: .public) prefill=\(Self.isPrefill(request), privacy: .public)")
-            return .rejected(failure, retain: false)
+            Logger(subsystem: "Voyager.Muse", category: "worker")
+                .error("Rejected request operation=\(self.serial, privacy: .public) reason=\(reason, privacy: .public) prefill=\(request.isPrefill == true, privacy: .public)")
+            return .rejected(failure)
         }
-        let complete: Bool
-        switch terminal {
-        case .completed: complete = true
-        case .result(let result): complete = !result.truncated
-        default: complete = false
-        }
-        let prefill = Self.isPrefill(request)
-        let retain = !job.cancelled && !job.lifetime.ended && request.images.isEmpty && (prefill || complete)
-        if retain {
-            let conversation = request.conversationID.isEmpty ? "standalone" : request.conversationID
-            scope = (job.lifetime, prefill ? "" : conversation)
-        }
-        return .finished(terminal, retention: retain ? .session : .discard, user: request.conversationID != "startup")
+        return .finished(terminal)
     }
 
     /// Sends the entire authoritative prompt. Native token comparison selects reusable KV.
@@ -167,15 +143,9 @@ final class Driver: WorkerDriver {
         else { throw Failure.protocolViolation }
     }
 
-    /// Only a single private sample can warm the startup prefix.
-    private static func isPrefill(_ request: GenerationRequest) -> Bool {
-        request.conversationID == "startup" && request.maxTokens == 1 && !request.tokens.isEmpty
-            && request.images.isEmpty && request.tools.isEmpty && request.recipient.isEmpty
-    }
-
     /// Drains control and generation independently, regardless of arrival order.
     private func drain(_ job: Generation, operation: Int) throws -> GenerationEvent {
-        let prefill = Self.isPrefill(job.request)
+        let prefill = job.request.isPrefill == true
         var parser = RecipientParser(tools: job.request.tools)
         let recipient = Prompt.recipient(for: job.request)
         if !recipient.isEmpty {
@@ -214,8 +184,9 @@ final class Driver: WorkerDriver {
                     else {
                         let finish: GenerationEvent
                         if prefill {
-                            guard reason == "length" || reason == "stop" else { throw Failure.protocolViolation }
-                            finish = .lengthLimit
+                            guard frame.completion_tokens == 1, reason == "length" || reason == "stop" else { throw Failure.protocolViolation }
+                            // One private sample fully satisfies a prefix operation.
+                            finish = .completed
                         } else {
                             let final = try parser.finish(reason: reason)
                             try job.emit(final.text)
