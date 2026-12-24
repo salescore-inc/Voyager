@@ -405,3 +405,9 @@ No process crosses an attempt boundary. Native I/O bounds and managed asset
 waiting remain unchanged. At final exit, managed Muse and LFM report unavailable.
 Standalone Muse preserves its observable zero-slot status. Management leases,
 cache matching, backend-specific trust and memory budgets keep their owners.
+
+The host binds a sibling socket within the private directory, checks ownership
+and type, sets mode 0600 and renames it exclusively to the public endpoint.
+This rename is the Managed model's transition to listening. A subsequent lock
+owner may recover an abandoned staging socket owned by the user. It cannot
+replace a different file type or overwrite an existing published entry.

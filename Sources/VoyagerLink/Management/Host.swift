@@ -21,14 +21,15 @@ public enum Host {
     ) async throws {
         try await endpoint.withLockedDescriptor { lock in
             let generation = UUID().uuidString
+            let staging = try endpoint.prepareListener()
             let listener = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
-                .bind(unixDomainSocketPath: endpoint.socket) { channel in
+                .bind(unixDomainSocketPath: staging) { channel in
                     channel.eventLoop.makeCompletedFuture {
                         try Connection.Socket(wrappingChannelSynchronously: channel)
                     }
                 }
             try await listener.executeThenClose { incoming in
-                guard chmod(endpoint.socket, 0o600) == 0 else { throw Endpoint.error() }
+                try endpoint.publishListener(at: staging)
                 let lifetime = ManagedLifetime(listener: listener.channel, managed: managed)
                 let startup = Task {
                     try await Task.sleep(for: registrationLimit)

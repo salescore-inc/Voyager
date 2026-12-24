@@ -38,15 +38,32 @@ public struct Endpoint: Sendable {
     }
 
     /// Returns whether the path exists and rejects unexpected ownership, type, or permissions.
-    private static func check(_ path: String, type: mode_t, permissions: mode_t) throws -> Bool {
+    private static func check(_ path: String, type: mode_t, permissions: mode_t?) throws -> Bool {
         var info = stat()
         guard lstat(path, &info) == 0 else {
             if errno == ENOENT { return false }
             throw error()
         }
         guard info.st_uid == geteuid(), info.st_mode & S_IFMT == type,
-              info.st_mode & 0o777 == permissions else { throw Failure.unsafePath }
+              permissions == nil || info.st_mode & 0o777 == permissions else { throw Failure.unsafePath }
         return true
+    }
+
+    /// Reserves a sibling path no longer than the public name, under the listener lock.
+    func prepareListener() throws -> String {
+        let path = directory + "/.listen.sock"
+        if try Self.check(path, type: S_IFSOCK, permissions: nil), unlink(path) != 0 {
+            throw Self.error()
+        }
+        return path
+    }
+
+    /// Makes the bound listener visible in one step after securing its permissions.
+    func publishListener(at path: String) throws {
+        guard try Self.check(path, type: S_IFSOCK, permissions: nil) else { throw Failure.unsafePath }
+        guard fchmodat(AT_FDCWD, path, 0o600, AT_SYMLINK_NOFOLLOW) == 0 else { throw Self.error() }
+        guard try Self.check(path, type: S_IFSOCK, permissions: 0o600) else { throw Failure.unsafePath }
+        guard renamex_np(path, socket, UInt32(RENAME_EXCL)) == 0 else { throw Self.error() }
     }
 
     /// Opens a verified lock file and returns a descriptor that the caller must close.

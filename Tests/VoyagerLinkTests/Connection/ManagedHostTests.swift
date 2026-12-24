@@ -13,7 +13,7 @@ final class ManagedHostTests: XCTestCase {
         }
         let server = Task { try await Host.serve(at: endpoint, managed: true) }
         let deadline = ContinuousClock.now + .seconds(4)
-        while !FileManager.default.fileExists(atPath: endpoint.socket) {
+        while try !endpoint.hasValidSocket() {
             if ContinuousClock.now >= deadline { return XCTFail("Server did not start") }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -60,7 +60,7 @@ final class ManagedHostTests: XCTestCase {
         }
         let server = Task { try await Host.serve(at: endpoint, managed: true, registrationLimit: .seconds(1)) }
         let deadline = ContinuousClock.now + .seconds(4)
-        while !FileManager.default.fileExists(atPath: endpoint.socket) {
+        while try !endpoint.hasValidSocket() {
             guard .now < deadline else { return XCTFail("Server did not start") }
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -69,6 +69,23 @@ final class ManagedHostTests: XCTestCase {
         try await server.value
         try await idle.channel.closeFuture.get()
         XCTAssertFalse(FileManager.default.fileExists(atPath: endpoint.socket))
+    }
+
+    func testStagingPathCannotReplaceFiles() async throws {
+        let endpoint = try Endpoint(directory: "/tmp/voyager-test-" + UUID().uuidString)
+        let files = FileManager.default
+        defer {
+            do { try files.removeItem(atPath: endpoint.directory) }
+            catch { XCTFail("Fixture cleanup: \(error)") }
+        }
+        try await endpoint.withOwnership {
+            let path = try endpoint.prepareListener()
+            try files.createSymbolicLink(atPath: path, withDestinationPath: "/dev/null")
+            XCTAssertThrowsError(try endpoint.prepareListener())
+            XCTAssertThrowsError(try endpoint.publishListener(at: path))
+            XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: path), "/dev/null")
+            XCTAssertFalse(try endpoint.hasValidSocket())
+        }
     }
 
     func testRejectsUnexpectedPaths() throws {

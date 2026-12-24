@@ -171,3 +171,11 @@ a Pool or retries an assignment. Keep the public API and wire schema unchanged.
 * Exercise both Metal workers under the host lock, including cancellation,
   subsequent requests, images and shutdown. Check the loss policy, lifecycle
   order, and absence of replay with deterministic failures and real processes.
+
+### V14/V21 socket publication
+
+A new client checking prefix capabilities during startup must observe either
+an absent endpoint or the owner-only listener. Preserve rejection of unsafe
+paths. Publish atomically under the existing exclusive host lock after setting
+mode 0600. Refuse unexpected staging entries. Test actual connection, lease
+acquisition, unsafe path handling and cleanup.
