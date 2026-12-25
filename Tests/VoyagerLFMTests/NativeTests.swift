@@ -30,6 +30,46 @@ final class NativeTests: XCTestCase {
         }
     }
 
+    func testManagedService() async throws {
+        guard let path = ProcessInfo.processInfo.environment["VOYAGER_LFM3"] else {
+            throw XCTSkip("Prepare the VL profile and set VOYAGER_LFM3")
+        }
+        let endpoint = try Endpoint.makeForCurrentUser()
+        guard try endpoint.isOwnershipAvailable() else { throw Endpoint.Failure.occupied }
+        let server = Task {
+            try await Server.serve(at: endpoint, directory: URL(fileURLWithPath: path), profile: .vision, managed: true)
+        }
+        defer { server.cancel() }
+        let until = ContinuousClock.now + .seconds(60)
+        while try !endpoint.hasValidSocket() {
+            guard ContinuousClock.now < until else { throw ServiceFailure.unavailable }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Connection.withService(at: endpoint.socket) { service in
+            let status = try await service.acquireLease()
+            XCTAssertEqual(status.capabilities?.model, Profile.vision.rawValue)
+            while try await service.status().readyWorkers == 0 {
+                guard ContinuousClock.now < until else { throw ServiceFailure.unavailable }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let request = GenerationRequest(id: "q", cancellationKey: "k", model: Profile.vision.rawValue,
+                                            messages: [.user("日本の首都はどこですか？")], maxTokens: 64)
+            try await service.begin(request)
+            var answer = ""
+            while true {
+                let event = try await service.next("q")
+                guard case .text(let part) = event else {
+                    XCTAssertEqual(event, .completed)
+                    break
+                }
+                answer += part
+            }
+            XCTAssertTrue(answer.contains("東京"))
+        }
+        try await server.value
+        XCTAssertFalse(try endpoint.hasValidSocket())
+    }
+
     func testMetalProfile() async throws {
         guard let path = ProcessInfo.processInfo.environment["VOYAGER_LFM3"] else {
             throw XCTSkip("Prepare the VL profile and set VOYAGER_LFM3")

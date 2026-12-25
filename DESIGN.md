@@ -441,3 +441,10 @@ and type, sets mode 0600 and renames it exclusively to the public endpoint.
 This rename is the Managed model's transition to listening. A subsequent lock
 owner may recover an abandoned staging socket owned by the user. It cannot
 replace a different file type or overwrite an existing published entry.
+
+### Managed LFM
+
+The host chooses the resource directory and owns acquisition. The adapter
+waits for readable snapshots only in managed mode. Runtime supervises a
+stateless 4 GiB worker under the host lock. Last lease release cancels even
+an asset wait. The standalone overload keeps its immediate checks.

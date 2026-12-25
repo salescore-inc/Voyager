@@ -223,3 +223,11 @@ an absent endpoint or the owner-only listener. Preserve rejection of unsafe
 paths. Publish atomically under the existing exclusive host lock after setting
 mode 0600. Refuse unexpected staging entries. Test actual connection, lease
 acquisition, unsafe path handling and cleanup.
+
+## V23 · Managed LFM service
+
+Expose the vision profile to a leased host while keeping standalone behavior.
+Publish zero capacity until the three pinned assets exist. Verify before
+qualification. Reuse the managed replacement and shutdown rules in V20.
+Allow building a worker alone without fetching weights. Check real managed
+lease acquisition, generation and shutdown, plus standalone Metal regression.

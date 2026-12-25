@@ -13,17 +13,20 @@ case "${1:---lfm3}" in
     *) echo 'Usage: prepare-lfm3.sh [--lfm3 | --lfm3-vl]' >&2; exit 64 ;;
 esac
 [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Apple silicon required' >&2; exit 1; }
-for tool in cmake ninja hf; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
-hf download "LiquidAI/$model-GGUF" "${files[@]}" --revision "$target" --cache-dir "$cache" >&2
-hf download "LiquidAI/$model-DFlash2-GGUF" "$model-DFlash2-Q4_0.gguf" --revision "$draft" --cache-dir "$cache" >&2
+for tool in cmake ninja; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
+if [[ ${VOYAGER_WORKER_ONLY:-0} != 1 ]]; then
+    hf download "LiquidAI/$model-GGUF" "${files[@]}" --revision "$target" --cache-dir "$cache" >&2
+    hf download "LiquidAI/$model-DFlash2-GGUF" "$model-DFlash2-Q4_0.gguf" --revision "$draft" --cache-dir "$cache" >&2
+fi
 
 # llama.cpp v1.2.0. The worker links server-context directly and opens no HTTP port.
 revision=7b923e60af99239b876f33c192b736623ab573cf
 key=$(cat "$0" "$root/Scripts/LFM3/"{CMakeLists.txt,worker.cpp} | shasum -a 256 | cut -c1-16)
-runtime="$root/.build/lfm3-$key"
+build_dir="${VOYAGER_BUILD_DIR:-$root/.build}"
+runtime="$build_dir/lfm3-$key"
 if [[ ! -d "$runtime" ]]; then
-    mkdir -p "$root/.build"
-    scratch="$(mktemp -d "$root/.build/lfm3-build.XXXXXX")"
+    mkdir -p "$build_dir"
+    scratch="$(mktemp -d "$build_dir/lfm3-build.XXXXXX")"
     trap 'rm -rf "$scratch"' EXIT
     cd "$scratch"
     curl -fsSL --proto '=https' --proto-redir '=https' "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$revision" -o source.tgz
